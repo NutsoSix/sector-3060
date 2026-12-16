@@ -1,0 +1,426 @@
+# Changelog - SECTOR 3060
+
+SECTOR 3060 is MPC 3060 (v1.6.0) and SECTOR-9 (v0.3.1, commit 81f2776) in one
+plugin. The MPC 3060 history below is kept as it was.
+
+## 1.2.0 - 2026-12-15: Pad Source
+
+- **Open source.** SECTOR 3060 is now under the GNU AGPLv3 (LICENSE.txt,
+  THIRD_PARTY_LICENSES.md), with source on
+  https://github.com/NutsoSix/sector-3060. The installer shows the AGPLv3; the
+  first 1.2.0 Setup showed the wrong product's EULA.
+
+- **PAD SOURCE switch on the main panel** (right of the jog wheel). It sets
+  what the 16 pads, and the MIDI that S-9 ROUTE gives the pads, play:
+  MPC · S-9 PADS · S-9 KEYS (A01 = C1) · S-9 P+K (S-9 pads on 36-51, keys on
+  all other notes) · MPC+S-9 (both layered) · SMART (the MPC pad, or the S-9
+  pad where the MPC pad is empty) · MPC+KEYS (MPC on 36-99, S-9 keys on all
+  other notes).
+- **The switches set the S-9 mode.** Choosing a source sets the engine's
+  PADS / KEYS mode. Changing that mode in the S-9 window, by a program load or
+  by automation moves the source to match.
+- **Smart switching when something loads.** A program loaded into S-9 while
+  the source is MPC switches to MPC+KEYS. A sample put on an S-9 pad switches
+  MPC to SMART, and S-9 KEYS with a program to S-9 P+K. No MPC pad is ever
+  silenced by these switches.
+- Pads that play S-9 show its pad names (or note names in KEYS) and light
+  cyan. The source is saved with the project. New engine flag: the S-9
+  PADS+KEYS split.
+
+## 1.1.0 - 2026-12-14: Ableton multi-samples
+
+- **Ableton instruments in S-9, every zone.** .adg / .adv / .als / .alc open
+  in the S-9 engine like a disk: Simpler, Sampler and Drum Sampler keep their
+  key splits, velocity layers, active sample selector, root keys, tuning,
+  start / end, sustain loops, level, pan and volume envelope. Instrument Rack
+  chain key / velocity zones count too.
+  - A Drum Rack becomes a KIT program: each pad on its own note with all the
+    zones of its instrument (layered pads stay layered). A pad holding a
+    multi-sample instrument is also a program of its own, keymapped.
+  - A Live Set: one program per MIDI track.
+  - LIBRARY: **TO S-9 (MULTISAMPLE)** on any Ableton device file; the S-9
+    window's MOUNT and drag and drop take them too.
+- **Drum Rack pads onto the 3060 pads:** a pad holding a multi-sample Sampler
+  now takes the zone its note plays at full velocity (it took the lowest
+  zone), and the import says how many pads are multi-samples.
+- Fixed: TO S-9 (KEYMAPPED) loaded the program but left the engine in PADS
+  mode, so the keys played its pads. It now switches to KEYS, as the engine's
+  own LOAD does.
+- The S-9 ENGINE window draws with the software renderer (it could go black
+  in a DAW) and fits the screen when it opens.
+
+## 1.0.0 - 2026-12-14: SECTOR 3060
+
+- **One plugin, both instruments.** Everything MPC 3060 1.6.0 had (pads and 4
+  programs, CLASSIC SEQ, swing, NAM, Ableton import, LIBRARY) plus the whole
+  SECTOR-9 engine with every page: ENGINE, DAC, PREAMP, CHOP, LAYERS, STRETCH,
+  MOD, PRINT, LIBRARY, OUTPUTS, PREFS, keymapped disk programs (Akai, Ensoniq,
+  Roland, E-mu, Kurzweil), MIDI learn.
+- **S-9 ENGINE window** (chip under the pool, and a link in every pop-out
+  window): the SECTOR-9 editor itself, under a strip with:
+  - ROUTE: MIDI channel 2 plays the engine and the other channels the pads
+    (default); or any channel, all MIDI to both, all to S-9 only, or off.
+  - LEVEL (-60 to +12 dB) and THROUGH THE 3060 BUS (drive, DAC, NAM, tone,
+    filter) or straight out with its own machines. Both go through the shared
+    limiter.
+- **CLASSIC SEQ tracks can play the engine:** PROGRAM = S-9 ENGINE. Pads 1-64
+  are notes 36-99; recording on that track takes the notes from its MIDI.
+- **LIBRARY -> S-9:** a disk program goes in keymapped (every zone, velocity
+  layer and loop), a disk sample or audio file onto an S-9 pad, a folder onto
+  its pads, a disk image mounts in the engine.
+- **Automation:** all of the engine's ~220 parameters appear in the DAW as
+  `S-9 ...` (IDs `s9_<id>`), after the 3060's own.
+- Saved with the project: the engine's whole session (pads, program, zone
+  edits, mounted disks, MIDI map), route, level and bus choice.
+- Files: `Documents\SECTOR3060\...`. Your MPC 3060 samples and programs show
+  in the LIBRARY as sources and are not moved.
+- Fixed (also in MPC 3060 1.6.0): the LIBRARY chip opened the SEQUENCE window.
+- Tests: 654 contract checks; processor smoke 41/41 (adds forwarding, routing,
+  S-9 sequencer tracks, keymapped disk program, state restore); pluginval
+  passed.
+
+
+## 1.6.0 - 2026-12-14: Live Exchange
+
+- **Every Ableton Live file type reads in:** Drum Racks and instrument racks
+  (.adg), Simpler / Sampler / Drum Sampler presets (.adv), clips (.alc), whole
+  sets (.als) and grooves (.agr).
+  - Pads keep Live's settings: sample start / end, transpose + detune, volume,
+    pan, reverse, choke groups. Drum Rack pads land by note (C1 = A01).
+    Simpler slices become one pad each.
+  - Clips and sets: the MIDI notes become sequences (the first in the current
+    sequence, then the next empty ones), with bars, time signature, tempo,
+    velocity and probability. In a set, drum tracks' clips come in; their
+    Drum Rack becomes the kit.
+  - Grooves set SWING and the grid (8ths / 16ths). Live's MPC grooves read at
+    the 96 PPQ step they really sit on (57 % reads 56.25 %).
+  - Live 12's new binary format (about half of Live's own .agr grooves, a
+    handful of .adv) cannot be read yet: MPC 3060 says so.
+- **Drop Live files anywhere:** the main pads, the PROGRAM window's pads (as a
+  kit from that pad), the SEQUENCE window (notes + kit) and the SWING window
+  (grooves).
+- **LIBRARY window** (LIBRARY ↗ chip, or from any pop-out window):
+  - Sources: Ableton's Core Library, User Library and Packs (found
+    automatically), your own folders, and sampler disk images.
+  - Search across every source, audition (AUTO PLAY), and load to a chosen
+    program and pad: a sample to one pad, a rack or disk program as a kit, a
+    clip or set as kit + notes, a groove as the swing, a .mid into a track.
+  - MANAGED SAMPLES: what is in this project, what is not used here (move to
+    the Recycle Bin), and pads missing their file (RELINK finds them by name).
+  - HISTORY: every import this session, each with UNDO for the pads it
+    replaced.
+- **SECTOR-9 disk images merged in:** Akai S900 / S1000 / S3000 (floppy, HFE,
+  CD / hard disk), Ensoniq EPS / ASR (.img .ede .efe .gkh), Roland S-50 / S-550
+  / S-7xx (.out .s50 .s55 .s33 .w30, CD), E-mu III / E4 CDs, Kurzweil (.krz,
+  CDs). Mount a disk, browse its programs and samples, load a program as a
+  kit (drum programs by key, others by key range) or a sample to a pad.
+  Disk samples are copied once into `Documents\MPC3060\Library\DiskCache`.
+- **Joined program names:** a kit or disk program loaded into a program that
+  still has other samples adds its name ("808 CORE KIT + S1000 DRUMS");
+  into an empty program it becomes the name. Program names now hold 48
+  characters.
+- Tests: Live reader checks on synthetic and real Core Library files, 19 disk
+  image formats (73 / 73 samples load with their rate, root and length), and
+  a processor smoke test for disk → Live kit → disk program, the joined name,
+  history, undo and search (654 + 30 checks).
+
+## 1.5.0 - 2026-12-14: CLASSIC SEQ
+
+- **Programs and sequences, split the old MPC way.** 4 programs × 64 pads;
+  64 sequences × 16 tracks, 1–99 bars, any time signature, tempo, loop. Each
+  track picks its program. P1 is the existing kit.
+- **Three windows** that open beside the plugin: SEQUENCER (STEP pads, GRID,
+  SONG, PERFORM), SWING (groove + per-track TIMING CORRECT) and PROGRAM.
+- **Follows the DAW** (default) or runs on its own clock; SONG mode chains
+  sequences; NEXT SEQUENCE switches at the end of the pass.
+- **Recording:** REC (one pass, then OVERDUB), OVERDUB, ERASE hold, count-in,
+  click, 64-step undo / redo.
+- **TIMING CORRECT** per track, non-destructive: note value, swing 50–75 %,
+  shift, strength, window, humanize, accent; APPLY bakes it in. Tracks can
+  follow the GROOVE page instead.
+- **Per-note** probability, nudge, roll, flam, accent; **NOTE REPEAT**
+  following swing; **16 LEVELS** (velocity / tune / decay / filter).
+- **MIDI:** drag a sequence or one track out as .mid (grid or swing); drop a
+  .mid in to load it. MIDI notes 52–99 now play banks B–D.
+- **8 separate stereo outputs** (Out 2–9), set per pad; mute groups 1–16.
+- **17 new automatable parameters:** `seq_number`, `track_mute_1..16`. The
+  15 existing IDs are unchanged.
+- Tests: 104 new sequencer checks (522 total) and a processor smoke test
+  (DAW-locked playback, own clock, overdub + undo, mutes, next sequence,
+  state round trip, MIDI export).
+
+## 1.4.0 addendum - 2026-12-14: MPC groove for DAW MIDI
+
+- **SWING now works on notes from the DAW.** The odd step of each pair moves
+  to SWING % of the pair, the MPC 60 / 3000 way. Checked against the "Swing MPC
+  3000" grooves that ship with Live (16ths 54 %: 0.2709 beats; 71 %: 0.3542).
+  Note-offs move with their notes.
+- **GROOVE page** (right-click the SWING knob): SWING, GRID (8ths / 16ths /
+  32nds), STEPS (free / whole % / classic 50-54-58-62-66-71-75), 96 PPQ timing
+  grid, ACCENT on swung notes, EARLY (off / 25 ms lookahead / centred swing),
+  LIVE (swing played pads while the DAW is stopped), LAYOUT (Classic / Hats
+  only / Laid back for the bank) and TO LIVE (drag an .agr into Live's
+  Groove Pool).
+- **Per-pad groove in PAD EDIT:** SWING (follow / own % / off), NUDGE (±12
+  ticks at 96 PPQ; early needs EARLY) and 96 PPQ (follow / on / off). The
+  SWING knob in PAD EDIT sets the pad's own swing.
+- EARLY reports 25 ms of extra latency to the host; off by default.
+
+## 1.4.0 addendum - 2026-12-14: imported samples + Ableton
+
+- **DECAY works on imported samples.** Imported pads hold at full sustain, so
+  DECAY and the matrix ENV DECAY route did nothing on them. Now DECAY at or
+  above its 380 ms default plays the whole slice; below it the sample fades
+  out at that fraction of its own length. A pad whose sustain was lowered in
+  ENV keeps the absolute decay in ms.
+- **Knobs move a sample while it plays.** TUNING, FORMANT, PUNCH and STRETCH
+  (and their NAM matrix routes) used to be read only when a pad was hit. Pads
+  without captured memory now follow them live; captured pads keep their own.
+- **Drag to Ableton.** Pull a pad out of the window to drop it, rendered as
+  played (voice + MPC bus, without the NAM model), onto a Live track, the
+  browser or a Drum Rack. Pull a bank chip (A-D) out to drop all 16 pads; a
+  Drum Rack spreads them over its pads. Files go to
+  Documents\MPC3060\Export\<date time>\, one new folder per drag.
+- **Drop from Ableton.** Drop a Live Drum Rack (.adg), Simpler/Sampler (.adv)
+  or clip (.alc) preset onto a pad: its samples load, keeping the Drum Rack
+  note layout (C1 = pad 1). Several audio files dropped at once fill pads
+  from the one they land on.
+
+## 1.4.0 - 2026-12-10 "XL"
+
+More accurate machine sound and the new XL console look.
+
+- **Stock clock = original pitch.** The DAC clock was measured against
+  44.1 kHz for both engines, so the MPC60 at its stock 40 kHz played every
+  sample 1.7 semitones flat. The clock is now tape speed against the engine's
+  own rate (MPC60 40 kHz, MPC3000 44.1 kHz). Lower the clock and the pitch
+  still drops like before.
+- **12-bit non-linear storage per sample.** The MPC60's 12-bit non-linear
+  word (documented by Roger Linn as quieter than 12-bit linear) is now applied
+  to each stored sample as it is read at the DAC clock, not to the mixed bus.
+  Quantisation noise follows each pad's level and pitch the way it does on
+  stored samples. The µ-law curve remains an approximation: the real curve is
+  not published. The MPC3000 stores 16-bit linear. The bus stage is now the
+  16-bit output DAC (MPC60: Burr-Brown PCM54HP).
+- **Factory kit is sampled by the machine.** The built-in kick / snare / hat /
+  perc voices are held at the DAC clock and stored in the machine word, so the
+  default kit sounds like the machine too.
+- **MPC3000 reads through an interpolating (oversampled-style) DAC** instead of
+  the MPC60's stair-step hold.
+- **Output stage matches the documented bandwidth.** MPC60: 4-pole
+  reconstruction low-pass at 18 kHz (the documented response), following the
+  clock down (0.45 x clock), plus light op-amp saturation; the old 9 kHz
+  darkening blend is gone. MPC3000: open through 20 kHz, clean, slight low-end
+  weight (voicing).
+- **XL look (design map v3, plate 80 x 44).** Dark glass top deck with a
+  neon signal-flow screen, LED level columns, a knob strip with coloured value
+  rings, brushed-silver bottom deck, one centre pad block holding all four
+  banks (A magenta, B cyan, C amber, D blue: the pad rims glow in the active
+  bank colour, hits flash brighter for harder velocity), and the AMOUNT knob as
+  a chrome jog wheel. Same controls and native functions as 1.3.
+- Tests: 377 checks (pitch at stock clock, 18 kHz response, clock-following
+  reconstruction, non-linear vs linear noise, sampled factory voices).
+
+## 1.3.1 - 2026-12-08 "Long Play fix"
+
+Bug-fix patch for the shipped 1.3.0 UI and DSP, plus a stronger MPC60/MPC3000
+output signature.
+
+- **ENV edits now save.** `commitEnvelope()` referenced a variable that only
+  existed inside the waveform binder, so every ENV drag threw on pointer-up and
+  never called `setPadState`. Decay, attack, sustain and release now commit.
+- **WARP no longer stops after ENV.** The same exception skipped the drag-reset
+  block, leaving `envDrag` latched forever. A later WARP drag then edited the
+  envelope instead of a pin. The release path now clears drag state in a
+  `finally` block, so an error can never poison the next gesture.
+- **Per-pad ADSR decay reaches the voice.** `triggerVoice()` was multiplying the
+  live DECAY knob by the legacy kit multiplier and ignored the captured
+  `padDecayMs`, so the ENV D handle had no audible effect after capture. A
+  captured pad now uses its absolute decay; uncaptured sampled pads follow the
+  live knob and factory voices keep the kit multiplier. The ENV DECAY matrix
+  route still scales captured pads.
+- **WARP starts from real pad state.** Selecting WARP with no loaded pad detail
+  now loads it instead of creating a blank pad that could overwrite the trim.
+- **Engine mode re-seats the clock.** Switching to MPC3000 now sets the DAC
+  clock to 44.1 kHz and back to 40 kHz for MPC60, matching the parameter spec.
+- **Stronger MPC60 and MPC3000 sonics.** A new post-NAM `EngineTone` stage
+  stamps the machine character back on the output: MPC60 is darker, denser and
+  more saturated; MPC3000 has more low-end weight, an open top and a cleaner
+  top end. The choice stays audible even with a NAM model loaded.
+- Test harness extended to 366 checks with spectral checks that the two engine
+  signatures stay distinct and bounded.
+
+## 1.3.0 - 2026-12-06 "Long Play"
+
+Feature release that gives every pad its own ADSR and fixes long samples being
+cut off after the decay time.
+
+- **Per-pad ADSR.** Each of the 64 slots stores attack (0–2000 ms), decay
+  (20–4000 ms), sustain (0–100 %) and release (1–4000 ms). Sampled pads default
+  to 100 % sustain so the whole trimmed file plays; factory synth voices keep
+  0 % sustain and their one-shot drum shape.
+- **Long samples play to the trim end.** The old envelope freed a voice when it
+  crossed −80 dB, so anything longer than the 2 s decay (4 s through the matrix)
+  went silent early. A voice now ends only at the trim end, the end of release,
+  a choke, a steal or all-notes-off.
+- **ENV editor.** A third chip beside TRIM and WARP opens an ADSR page on the
+  waveform canvas. Drag the A, D, S and R handles; the info line shows the exact
+  milliseconds and sustain percentage. `padDecayMs` is the stored decay.
+- **MIDI note-off releases.** Pad clicks stay one-shot, but a note-off now starts
+  the pad's release ramp instead of being ignored. All-notes-off still fades
+  held voices. Release is applied after the voice envelope and before the bus.
+- **Per-pad memory includes ADSR.** Alt-click captures attack, sustain, release
+  and decay along with stretch, formant, punch, matrix and pitch. Shift-right-
+  click clears the memory and the pad follows the live rig again.
+- **State format v3.** Pads store `envAttackMs`, `envSustain` and
+  `envReleaseMs`. v1.0–v1.2 projects load; a pad that already references a
+  sample migrates to 100 % sustain, synth pads keep the one-shot default.
+- No host parameters were added: the frozen 15-parameter, 15-ID contract is
+  unchanged. `decay` keeps its range and now means ADSR decay toward sustain.
+- Test harness extended to 361 checks with long-sample sustain, ADSR stage,
+  note-off release, one-shot synth and raised-sustain cap coverage.
+
+## 1.2.0 - 2026-11-29 "Neural Matrix"
+
+Feature release that turns the NAM Matrix into the centre of the instrument and
+retires the step sequencer.
+
+- **Per-destination amount memory.** The seven matrix destinations each keep the
+  amount the user last dialled. Switching destination restores that value, and
+  the table saves with the project. The frozen `matrix_dest` / `matrix_amount`
+  parameters still carry the live value, so host automation is unchanged.
+- **Per-pad NAM and envelope editing.** Right-click the NAM chip to toggle PAD
+  EDIT. The matrix page, DESTINATION flip and the TUNE / DECAY / STRETCH /
+  FORMANT / PUNCH / AMOUNT knobs then edit the selected pad's own settings.
+  Each pad stores its own destination and a separate amount for every
+  destination, re-routed from its own base values so switching destination
+  never compounds.
+- **Factory voices are warpable.** Generated kick, snare, hat and perc voices
+  now read through the same trim, warp-pin and stretch map as samples. The
+  synth runs in warped virtual source time, so `timestretch`, formant, punch
+  and the matrix all move the default kit.
+- **NAM Matrix page replaces the sequencer.** The SEQ chip is now the NAM chip.
+  Left-click opens a seven-slot bipolar matrix page on the waveform canvas;
+  click a slot to select it, drag to set its amount. The internal sequencer,
+  bank patterns, step grid, transport and `mpcPattern` state are removed.
+  `swing` stays in the frozen parameter list but is dormant.
+- **State format v2.** Projects store the matrix amount table and per-pad
+  amount arrays. v1.0.x / v1.1.x projects load; old pattern data is ignored.
+- Test harness updated to 334 checks with matrix memory, per-pad routing, warpable synth voices and
+  non-compounding re-route coverage.
+- **Documentation.** Added `Documentation/NAM-SONICS.txt`: the NAM signal
+  flow, every control explained, all seven matrix destinations, per-pad
+  memory behaviour, model architecture families, capture types on drums, gain
+  staging, factory defaults and recipes.
+
+## 1.1.0 - 2026-11-23 "Linn Hybrid"
+
+Feature release merging the MPC60 and MPC3000 hardware character.
+
+- **Blank icon fixed.** A reproducible icon generator
+  (`Assets/make-icon.ps1`) now renders the charcoal MPC60 chassis, cream
+  MPC3000 faceplate, green LCD strip and large `3060` numerals to
+  `icon.ico` plus 1024/256/128/64/48/32/16 px PNGs. CMake wires the 256/32
+  PNGs into the VST3/Standalone and the installer embeds `icon.ico`.
+- **Hybrid chassis styling.** The plate is now MPC3000 cream with MPC60
+  charcoal control panels, brass accents, grey rubber pads, and a recessed
+  green NAM Matrix screen. The UI map geometry and DOM contract are
+  unchanged.
+- **Editable bank sequencer.** Each bank A-D keeps its own 16-step pattern.
+  Right-click the SEQ chip to enter step-edit mode; the waveform canvas
+  becomes a 16-step grid for the selected pad, click or drag to toggle
+  steps, and the current step follows playback. Left-click SEQ still
+  starts/stops. Pattern edits and all four banks persist with the project,
+  including backward-compatible loading of v1.0.x single-pattern projects.
+- **Per-pad elastic / NAM memory.** A pad can now remember its own
+  timestretch ratio, formant, punch, matrix destination and amount, pitch
+  and decay. Alt-click a pad to capture the current global rig into that
+  pad; Shift-right-click to clear it. Pads with memory show an `M` badge
+  and play with their stored values instead of the live knobs. This is in
+  addition to the existing per-pad trim, warp pins, tuning, decay, gain,
+  pan, choke, reverse and velocity curve, and it saves with the project.
+  (DRIVE and CUTOFF remain bus-global because they process the converter /
+  NAM bus, not a single voice.)
+- **Punch actually punches.** Replaced the fixed 8 ms gain with a
+  fast/slow transient shaper: the attack is lifted by up to ~3x while the
+  sustain stays at the dry level, so the control is audible on drums and
+  leaves sustained tones alone.
+- **Long imports.** The import cap is now 15 minutes (was 120 s) and the
+  dropped-file base64 limit is 384 MB, covering long 16/24-bit stereo WAVs.
+- **More NAM / warp mods.** Per-pad matrix memory (above) joins the
+  v1.0.1 full-range matrix routing, NAM input drive and post-model cutoff,
+  and per-pin source-to-target warp mapping. Roadmap items that need new
+  parameters or DOM controls (warp tension handles, per-pin curve types,
+  16 Levels mode) are deferred to keep the frozen 15-parameter contract.
+- Test harness expanded to 340 checks (bank sequencer independence,
+  per-pad memory, punch transient behaviour).
+
+## 1.0.1 — 2026-11-20
+
+Bug-fix patch.
+
+- **NAM Matrix amount no longer goes dead early.** Each destination now moves
+  from its current value to that destination's own limit across the full
+  −100…+100 % range. The old fixed-delta routing clamped at +13 % for cutoff
+  (14 kHz → 20 kHz), +35 % for punch and +50 % for stretch, so the top of the
+  knob did nothing.
+- **Elastic stretch stays responsive to 300 %.** The matrix timestretch route
+  now sweeps 25 %…300 % instead of multiplying and clamping at 3× (which made
+  the STRETCH knob stop responding at 150 % with amount at +100 %).
+- **ASIO support in the Standalone.** JUCE ASIO is enabled; the audio device
+  selector now offers ASIO alongside WASAPI and DirectSound.
+- **Warp pins now shape playback.** Each pin's source position is mapped to its
+  dragged output target through a monotonic piecewise-linear map, so the
+  granular engine reads the right part of the sample at the right time while
+  keeping pitch. Pins compose with `timestretch` and work on trimmed pads.
+- **Warp editor is clearer.** Drag a pin to move its target, Alt-click to
+  delete, dashed line = source, solid line = target.
+- **Real NAM inference.** `.nam` files now run through the vendored
+  NeuralAmpModelerCore (WaveNet/A2, LSTM, ConvNet, Slimmable, Sequential),
+  with band-limited sample-rate conversion, dual-mono chains, reported model
+  latency, automatic level matching and project-path persistence. The badge
+  reports LOADING / LOADED / LOAD FAILED truthfully.
+- **Matrix reaches the model.** DRIVE now pushes the NAM input and CUTOFF
+  shapes the post-model signal; the matrix tooltips say so.
+- **Friendly NAM loading.** Drag a `.nam` file onto the NAM badge or the
+  LOAD .NAM button. Dropped models are copied to `Documents\MPC3060\Models`
+  and then loaded on the worker thread.
+- **Warp pins stay ordered.** New pins are inserted in source order and their
+  targets are clamped between neighbouring pins, so the dashed/solid lines and
+  the drag limits stay consistent while editing.
+
+## 1.0.0 — 2026-11-19
+
+Initial Windows release.
+
+- 16 pads × 4 banks (64 slots) with per-pad sample, trim, warp pins, tuning,
+  decay multiplier, gain, pan, choke group, reverse and velocity curve
+- Switchable converter: MPC 60 mode (12-bit µ-law, 40 kHz nominal) and
+  MPC 3000 mode (16-bit linear, 44.1 kHz nominal, 2× oversampling)
+- Variable DAC clock (8–48 kHz) with bounded clock jitter and zero-order hold
+- Analog input drive, µ-law companding, 2-pole resonant lowpass and a
+  lookahead limiter with a −0.3 dBFS ceiling
+- Elastic warp editor: trim, up to 8 warp pins, two-grain triangular OLA
+  stretch (bypassed at exactly 100 %)
+- Formant body tilt (±12 st) and transient punch
+- NAM Matrix with seven destinations; `.nam` model name is remembered, the
+  stage runs the native saturator and the badge reports `APPROX` (no WaveNet
+  inference in v1)
+- 16-step sequencer with host sync or internal clock, swing, and a demo pattern
+- Sample import: WAV, AIFF, FLAC, OGG (MP3 intentionally disabled)
+- Copy-managed sample library under `Documents\MPC3060\Samples`
+- MIDI notes 36–51 trigger pads 1–16 of the active bank
+- Scalable WebView2 plate, fixed 64 × 44 cell contract, resizable with
+  aspect lock
+- Formats: VST3 + Standalone (Windows x64)
+
+### Known limitations
+
+- Time-domain OLA stretch is not a phase vocoder; large ratios show granular
+  artefacts.
+- Formant is a resonant body tilt, not spectral-envelope preservation.
+- NAM models are labelled and routed but not inferred.
+- The v1 plate exposes transport for the sequencer, not a step grid.
+- The four proposed parameters (`aliased_pitch_drop`, `multi_band_pitch_lock`,
+  `master_gain`, `nam_mix`) are fixed internal constants, not shipped
+  parameters.

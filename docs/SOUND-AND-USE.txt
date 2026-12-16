@@ -1,0 +1,372 @@
+SECTOR 3060 v1.2.0 (MPC 3060 + SECTOR-9)
+SOUND AND HOW TO USE IT
+Windows VST3 + Standalone
+Written 2026-12-14
+
+Part 1 describes how SECTOR 3060 sounds and why. Part 2 is a practical guide,
+from the first hit to a finished beat in the DAW. The numbers are the real
+ranges and defaults in the code. For every detail see USER_MANUAL.md; for the
+NAM stage see NAM-SONICS.txt.
+
+All text is plain ASCII so it opens cleanly in Notepad.
+
+
+===============================================================================
+PART 1 - THE SOUND
+===============================================================================
+
+-------------------------------------------------------------------------------
+1.1 The idea
+-------------------------------------------------------------------------------
+
+SECTOR 3060 is a drum sampler built around the sound of two late-80s / early-90s
+sampling drum machines: the 12-bit MPC 60 and the 16-bit MPC 3000. It does not
+copy either machine. It rebuilds the parts of the signal path that give those
+machines their character, lets you push each part further than the hardware
+could, and puts a neural amp model (NAM) on the bus.
+
+The two engines:
+
+  MPC 60     12-bit non-linear storage, 40 kHz clock, stair-step (zero-order
+             hold) read, 18 kHz output filter. Darker, denser, grainier, more
+             saturated. Low notes get dirtier.
+
+  MPC 3000   16-bit linear storage, 44.1 kHz clock, smoothed (first-order
+             hold) read. Heavier low end, a cleaner and more open top,
+             tighter transients.
+
+Switching the engine also sets the DAC clock to that machine's own rate, so a
+sample plays at its original pitch on both.
+
+
+-------------------------------------------------------------------------------
+1.2 Where the character comes from (in signal order)
+-------------------------------------------------------------------------------
+
+Per pad, before the mix:
+
+  SAMPLE STORAGE   Every sample is stored the way the engine stores it. MPC 60:
+                   12-bit with a non-linear (u-law style) curve, quiet tails
+                   keep detail but pick up a soft grit. MPC 3000: 16-bit
+                   linear. COMPAND (0-100 %, default 55 %) blends the MPC 60
+                   curve from plain linear to the full curve.
+
+  PLAYBACK CLOCK   DAC CLOCK (8 000-48 000 Hz, default 40 000) is the rate the
+                   machine reads the sample at. It changes pitch and the
+                   stair-step rate together, like re-clocking real hardware.
+                   Lower = darker, more aliasing, more "crunch"; the output
+                   filter follows the clock down.
+
+  READ             MPC 60 reads with a zero-order hold (each value held until
+                   the next one): the classic stepped, bright-aliased edge.
+                   MPC 3000 uses a first-order hold: smoother, less fizz.
+
+  PITCH            TUNING (-24 to +24 st) plus per-pad tune. Pitching down on
+                   the MPC 60 engine lowers the effective resolution too, so
+                   low-tuned kicks and breaks get the fat, gritty "pitched
+                   down" sound.
+
+  STRETCH          TIMESTRETCH (25-300 %, 100 % = off) is time-domain overlap-
+                   add. Stretched sounds get a granular, slightly metallic
+                   tail; that is the intended flavour, not an error.
+
+  FORMANT          (-12 to +12 st) tilts a resonant body around 900 Hz. Up =
+                   smaller, boxier; down = bigger, hollower. It is a tone
+                   shaper, not true formant preservation.
+
+  PUNCH            (0-100 %, default 65 %) is a transient shaper. It lifts the
+                   attack up to about 3x and leaves the sustain alone. Great on
+                   snares and kicks, subtle on pads with no sharp attack.
+
+  ENVELOPE         Per-pad attack / decay / sustain / release. DECAY (50-2000
+                   ms, default 380 ms) shortens a pad; at or above the default
+                   an imported sample plays its whole slice.
+
+On the mixed bus (the whole kit at once):
+
+  DRIVE            (0-20 dB, default 6 dB) asymmetric saturation before the
+                   converter. Clearly non-linear above about 8 dB. A busy
+                   pattern drives it harder than a single hit, so the kit
+                   glues and compresses like a hot console input.
+
+  CONVERTER        The bus goes through the engine's converter again (12-bit
+                   u-law or 16-bit linear). This is where a loud kit gets its
+                   "sampled" density.
+
+  JITTER           (0-100 %, default 12 %) clock and rail ripple. Adds a faint
+                   movement and roughness; it never drifts the pitch.
+
+  NAM MODEL        One neural model on the bus (load a .nam file), or a native
+                   saturator when none is loaded. Amps, tape, consoles and
+                   preamps all work; the model hears the whole kit.
+
+  ENGINE TONE      The machine's analog output stage, after the model, so the
+                   engine choice stays audible whatever model is loaded.
+                   MPC 60: 4-pole 18 kHz filter (lower if the clock is lower),
+                   darker and denser. MPC 3000: more weight, more open top.
+
+  LOWPASS          2-pole resonant filter, 1-20 kHz (default 14 kHz), Q 0.5-10
+                   (default 2.5). It does not self-oscillate.
+
+  LIMITER          1 ms lookahead, -0.3 dBFS ceiling. Catches peaks; it is not
+                   a loudness maximiser.
+
+
+-------------------------------------------------------------------------------
+1.3 The swing
+-------------------------------------------------------------------------------
+
+The swing is the MPC 60 / MPC 3000 kind: the second step of each pair moves
+later, to SWING % of the pair. 50 % is straight, 54 % is a light push, 58-62 %
+is a classic head-nod, 66 % is a triplet feel, 71-75 % is hard shuffle. Only
+1/8 and 1/16 swing; triplet grids never do. Timing is checked against the
+"Swing MPC 3000" grooves that ship with Ableton Live.
+
+Swing can come from three places, all using the same maths:
+  - notes from the DAW (the SWING knob and the GROOVE page),
+  - per pad (PAD EDIT: own swing, nudge, 96 PPQ),
+  - per sequence track (CLASSIC SEQ: FOLLOW GROOVE or OWN TIMING CORRECT).
+
+
+-------------------------------------------------------------------------------
+1.4 Sound recipes
+-------------------------------------------------------------------------------
+
+  Dusty boom-bap     MPC 60, CLOCK 40 kHz, DRIVE 8-10 dB, COMPAND 70 %,
+                     LOWPASS 9-11 kHz, SWING 58-62 %, kick tuned -2 st.
+
+  Clean modern MPC   MPC 3000, DRIVE 3-5 dB, PUNCH 75 %, LOWPASS 18-20 kHz,
+                     SWING 54 %.
+
+  Lo-fi / crunchy    MPC 60, CLOCK 20-26 kHz, COMPAND 100 %, JITTER 40 %,
+                     LOWPASS 6-8 kHz.
+
+  Big pitched break  MPC 60, TUNING -5 to -7 st on the break pad, DECAY at
+                     default or longer, DRIVE 6 dB.
+
+  Tape glue          Load a tape or console .nam, DRIVE 4-6 dB, LOWPASS 16 kHz.
+
+  Clean pad, crunchy rest
+                     Set the pad's OUTPUT to Out 2 (PROGRAM window). Separate
+                     outputs carry the pad without the bus stages (drive,
+                     converter, NAM, engine tone, lowpass, limiter); the
+                     per-pad sound (storage, clock, pitch, punch, envelope)
+                     stays.
+
+
+===============================================================================
+PART 2 - HOW TO USE IT
+===============================================================================
+
+-------------------------------------------------------------------------------
+2.1 First five minutes
+-------------------------------------------------------------------------------
+
+ 1. Put SECTOR 3060 on an instrument track in your DAW (or start the standalone).
+ 2. Click the pads. Each empty pad plays a built-in drum voice, so the plugin
+    is playable straight away. Click near the bottom of a pad = harder.
+ 3. Drag a WAV / AIFF / FLAC / OGG onto a pad to load it. Files are copied into
+    Documents\SECTOR3060\Samples. (MP3 is turned off on purpose.)
+ 4. Pick the engine (MPC 60 / MPC 3000), then shape with DRIVE, CLOCK and the
+    lowpass.
+ 5. Play from MIDI: notes 36-51 play the bank on screen (C1 = pad 1 in most
+    DAWs); notes 52-99 play banks B, C and D.
+
+Keyboard: pads 1-16 = Z X C V / A S D F / Q W E R / 1 2 3 4.
+Knobs: drag up / down, Shift = fine, wheel = small steps, double-click = reset.
+
+
+-------------------------------------------------------------------------------
+2.2 Pads, banks and programs
+-------------------------------------------------------------------------------
+
+- 4 banks (A-D) of 16 pads make one PROGRAM of 64 pads. There are 4 programs
+  (P1-P4); the main panel shows the active one.
+- Right-click a pad = clear its sample. Alt-click = store the current knob
+  settings in that pad (an "M" badge). Shift-right-click = forget them.
+- The waveform editor has TRIM (start / end), WARP (pins to move hits in
+  time) and ENV (the pad's envelope).
+- MUTE GROUP (PROGRAM window or PAD EDIT): pads in one group cut each other
+  off, e.g. open and closed hat.
+
+
+-------------------------------------------------------------------------------
+2.3 NAM
+-------------------------------------------------------------------------------
+
+Click the NAM chip for the NAM Matrix page. LOAD .NAM picks a model; it is
+copied into Documents\SECTOR3060\Models and saved with the project. The matrix
+lets the model's level drive one of seven targets (stretch, formant, punch,
+pitch, cutoff, drive, decay) by a bipolar amount. Note: a fresh instance has
+the matrix at +35 % into TIMESTRETCH. Set the amount to 0 for a neutral start.
+Full detail: NAM-SONICS.txt.
+
+
+-------------------------------------------------------------------------------
+2.4 Groove on DAW MIDI
+-------------------------------------------------------------------------------
+
+Turn SWING to swing the notes your DAW sends. Right-click the SWING knob for
+the GROOVE page: grid (8ths / 16ths / 32nds), steps (free / whole % /
+classic 50-54-58-62-66-71-75), 96 PPQ grid, accent, EARLY (25 ms lookahead,
+lets notes move earlier too) and bank layouts. TO LIVE drags an .agr groove
+into Ableton's Groove Pool.
+
+
+-------------------------------------------------------------------------------
+2.5 CLASSIC SEQ - the built-in sequencer
+-------------------------------------------------------------------------------
+
+Open the windows from the chips under the screen: SEQUENCE, SWING, PROGRAM.
+They are real windows: put them on a second screen. They reopen with the
+project.
+
+The idea, as on the old MPCs: PROGRAMS are the sounds, SEQUENCES are the notes.
+A sequence has 16 tracks; each track plays one program. Change a track's
+program and the same notes play another kit.
+
+Make a beat with steps (the old way):
+ 1. SEQUENCE window, STEP view. Click a track on the left (it becomes the
+    record track).
+ 2. Click a sound on the top pads (e.g. A01 KICK 1).
+ 3. Click the 16 step pads below to place it. Where you click on the pad sets
+    the velocity. Wheel = velocity, Ctrl+wheel = nudge, right-click = edit
+    probability, roll, flam, accent.
+ 4. Pick the next sound and repeat. Pages and the step size (1/8 ... 1/32T)
+    are above the steps.
+
+Make a beat live:
+ 1. Press OVERDUB (O) or REC (R). REC records over one pass, then switches to
+    OVERDUB.
+ 2. Start the DAW (or press PLAY in FREE mode; COUNT IN gives a bar of click).
+ 3. Play the pads or your MIDI keys. Notes land on the record track.
+ 4. Hold ERASE and hold a pad to wipe that pad's notes as they pass.
+ 5. Ctrl+Z / Ctrl+Y undo and redo a whole pass.
+
+Edit:
+- GRID view: click / drag to paint, Alt-click to delete, Shift-drag a note for
+  velocity. SWING GHOSTS shows where each note really plays. The lane at the
+  bottom edits velocity, probability or nudge.
+- BARS panel: copy bars (over or inserted, with copies), insert blank,
+  delete, DOUBLE, HALVE, copy a sequence or track elsewhere.
+
+Swing and timing (SWING window):
+- Each track FOLLOWS GROOVE (same as DAW MIDI) or has its OWN TIMING CORRECT:
+  note value, swing %, shift, strength (how far notes move) and window (how
+  far from the grid a note may be and still move).
+- Timing is applied as it plays; your notes stay where you played them.
+  APPLY writes it into the notes when you want it fixed.
+- HUMAN TIME / HUMAN VEL add small random changes each pass.
+
+Arrange:
+- PERFORM view: click a sequence while playing and it takes over at the end of
+  the pass (NEXT SEQUENCE). Mute or solo tracks live. NOTE REPEAT and
+  16 LEVELS are on the same page.
+- SONG view: list sequences with repeats; press SONG MODE.
+- Or automate in the DAW: the "Sequence" parameter (seq_number) and the 16
+  track mutes are normal automation lanes.
+
+Clock:
+- FOLLOW DAW (default): plays when the DAW plays; bar 1 of the sequence is bar
+  1 of the DAW; DAW loops are followed.
+- FREE: the window's PLAY / STOP, at the sequence tempo.
+
+Get it into the DAW:
+- Drag "SEQ .MID (GRID)" or "SEQ .MID (SWING)" onto a MIDI track. GRID is
+  straight; SWING has the timing written in. Each track also has its own drag
+  button. Then switch SEQ ON off so the plugin does not play the notes twice.
+- Drop a .mid onto the SEQUENCE window to load it (notes 36-99 = pads 1-64).
+
+16 LEVELS: turn it on, pick a pad, and the 16 pads play that one sound at 16
+velocities, pitches (-12 to +10.5 st), decays or filter settings. Great for
+tuned 808s and hat rolls.
+
+
+-------------------------------------------------------------------------------
+2.6 Separate outputs
+-------------------------------------------------------------------------------
+
+The plugin has Out 2 to Out 9 (stereo) next to the main out. Set a pad's
+OUTPUT in the PROGRAM window. In Ableton: make an audio track, set Audio From
+to the SECTOR 3060 track and choose the output. Those pads play without the bus
+stages (see 1.4) and stay in time with the main out.
+
+
+-------------------------------------------------------------------------------
+2.7 Ableton files, the LIBRARY and sampler disks
+-------------------------------------------------------------------------------
+
+Drop Live files straight in:
+  .adg / .adv   a Drum Rack or Simpler loads as a kit (pads by note, with
+                start, end, tune, volume, pan, reverse and choke)
+  .alc / .als   in the SEQUENCE window: notes into sequences + the kit
+  .agr          in the SWING window: sets SWING and 8ths / 16ths
+
+Live 12's newer binary files cannot be read yet; SECTOR 3060 tells you.
+
+The LIBRARY chip (under the pool) is one browser for Ableton's libraries, your
+sample folders and old sampler disks (Akai, Ensoniq, Roland, E-mu,
+Kurzweil). Click to hear, double-click to load, pick the program and pad on
+the right. Old disk programs come in as kits with their 12-bit grit intact:
+put the converter on MPC60 and they sit right back where they came from.
+
+A kit loaded into a program that already has sounds adds its name:
+"808 CORE KIT + S1000 DRUMS". HISTORY undoes any import.
+
+
+-------------------------------------------------------------------------------
+2.8 The S-9 ENGINE (SECTOR-9)
+-------------------------------------------------------------------------------
+
+SECTOR 3060 has a second instrument inside: the full SECTOR-9 sampler. Open it
+with the S-9 ENGINE chip under the pool. Its pages work as in SECTOR-9: pads
+and keymapped disk programs, LAYERS, CHOP, STRETCH, DAC / PREAMP machines,
+MOD, PRINT, its own LIBRARY.
+
+How they share the work:
+  MIDI       channel 2 plays S-9, the other channels play the 3060 pads
+             (change it with ROUTE at the top of the S-9 window)
+  sequencer  set a track's PROGRAM to S-9 ENGINE; pads 1-64 = notes 36-99
+  LIBRARY    TO S-9 (KEYMAPPED) loads a whole disk program, every layer;
+             TO S-9 (MULTISAMPLE) does the same for an Ableton .adg / .adv /
+             .als: Drum Rack pads with Sampler / Simpler multi-samples keep
+             all their zones (KIT program), instruments play keymapped
+  sound      LEVEL, and THROUGH THE 3060 BUS to put it through the drive,
+             12-bit DAC, NAM and filter as well as its own machines
+
+A good start: an old Akai or Roland string or bass program on S-9 (keymapped,
+on channel 2) under a 3060 drum kit, both through the 3060 bus for one
+shared crunch.
+
+
+-------------------------------------------------------------------------------
+2.9 Where things are
+-------------------------------------------------------------------------------
+
+  Documents\SECTOR3060\Samples\        your imported samples (back these up)
+  Documents\SECTOR3060\Models\         copied .nam models
+  Documents\SECTOR3060\Programs\       saved programs (.mpcprog)
+  Documents\SECTOR3060\Export\         pads dragged to the DAW
+  Documents\SECTOR3060\Export\MIDI\    sequences dragged out as .mid
+  Documents\SECTOR3060\Grooves\        .agr grooves for Ableton
+
+Everything else (kits, sequences, songs, window places) is saved with the DAW
+project.
+
+
+-------------------------------------------------------------------------------
+2.10 Quick fixes
+-------------------------------------------------------------------------------
+
+  No sound from a sequence   SEQ ON lit? FOLLOW DAW with the DAW playing, or
+                             FREE with PLAY pressed? Track muted?
+  Notes play twice           You dragged the .mid into the DAW and SEQ ON is
+                             still on. Switch one of them off.
+  A pad is missing           Its OUTPUT is Out 2-9; route it or set MAIN.
+  Samples sound longer       The NAM matrix is at +35 % into TIMESTRETCH;
+                             set the amount to 0.
+  Ableton file won't load    Live 12 binary format: resave it, or use
+                             another file. MISSING pads: LIBRARY >
+                             MANAGED SAMPLES > MISSING PADS > RELINK.
+  Plugin listed twice        Two VST3 copies installed; keep the one in
+                             C:\Program Files\Common Files\VST3.

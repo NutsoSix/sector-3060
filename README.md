@@ -1,0 +1,83 @@
+# SECTOR 3060
+
+<img src="docs/icon.png" width="96" align="right" alt="">
+
+A drum sampler and sequencer for Windows (VST3 and a standalone app with ASIO),
+with a second sampler inside it. **SECTOR 3060** is the MPC 3060 drum sampler
+(12-bit / 16-bit converter, CLASSIC SEQ, NAM, Ableton import) and the complete
+[SECTOR-9](https://github.com/NutsoSix/sector9) legacy disk sampler engine in
+one plugin. You can play an old Akai, Roland, Ensoniq, E-mu or Kurzweil
+program under a drum kit, from the same pads, sequencer and bus.
+
+![SECTOR 3060](docs/main.png)
+
+## Download
+
+Get **SECTOR3060-1.2.0-Windows-Setup.exe** from the
+[latest release](https://github.com/NutsoSix/sector-3060/releases/latest).
+It installs the VST3 instrument, the standalone app and the manuals. The full
+source is on the same page.
+
+Requirements: Windows 10/11 x64 and the Microsoft Edge WebView2 Runtime, which
+comes with current Windows.
+
+## New in 1.2.0: Pad Source
+
+Seven switches next to the jog wheel set what the 16 main pads play: the MPC
+pads, the S-9 pads, the S-9 keys, or a merge of them (MPC+S-9 layered, SMART
+fill-in, MPC+KEYS). The switches follow the S-9 engine's mode, and they switch
+by themselves when you load something into S-9.
+
+## What it does
+
+**The 3060 drum sampler**
+- 4 programs of 64 pads (4 banks of 16). Every pad has trim, an elastic warp
+  editor, ADSR, punch, formant, stretch and mute groups.
+- **MPC 60 / MPC 3000 engines**: 12-bit non-linear or 16-bit linear storage,
+  a variable DAC clock (8-48 kHz), stair-step or smoothed reading, and the
+  analog output stage of each.
+- **Bus**: drive, converter, jitter, a **NAM** model (`.nam`) or native
+  saturator, a resonant lowpass and a limiter. The NAM Matrix lets the model's
+  level move stretch, formant, punch, pitch, cutoff, drive or decay.
+- **Groove**: MPC-style swing on DAW MIDI and per pad, 96 PPQ, nudge, accent,
+  and `.agr` export to Ableton's Groove Pool.
+- **CLASSIC SEQ**: a built-in sequencer in the old MPC split of programs and
+  sequences. It has 16 tracks per sequence, step, grid, perform and song views,
+  timing correct, note repeat, 16 levels and `.mid` drag in and out. It
+  follows the DAW or runs free, in its own windows.
+- **8 stereo aux outputs** for separate pads.
+- **Ableton Live files**: drop `.adg`, `.adv`, `.alc`, `.als` and `.agr` files
+  in. Drum Racks load as kits, sets load as sequences.
+- **LIBRARY**: one browser for Ableton's libraries, your sample folders and
+  sampler disk images, with history and undo.
+
+**The S-9 ENGINE (SECTOR-9)**
+
+![S-9 ENGINE](docs/s9-engine.png)
+
+- Reads Akai S900 / S1000 / S3000, Roland S-50 / S-550 / S-7xx, Ensoniq
+  EPS / ASR, E-mu III / IV and Kurzweil K2000 disks and CD images, and plays
+  their programs keymapped with every layer.
+- Its full set of pages: pads and keys, LAYERS, CHOP, STRETCH, DAC / PREAMP
+  machines, MOD, PRINT and its own LIBRARY, with about 220 host parameters.
+- MIDI channel 2 plays S-9, and a sequencer track can play it. **THROUGH THE
+  3060 BUS** sends it through the 3060 drive, converter and NAM as well.
+
+The full manual is in [docs/USER_MANUAL.md](docs/USER_MANUAL.md). A guide to
+the sound and a first-beat walkthrough are in
+[docs/SOUND-AND-USE.txt](docs/SOUND-AND-USE.txt). Both are also installed with
+the plugin.
+
+## Build from source
+
+Download `SECTOR3060-x.y.z-source.zip` from a release and follow its
+`BUILD.md`. You need Visual Studio 2022, CMake and JUCE 9.0.1.
+
+## License
+
+GNU AGPLv3, see [LICENSE](LICENSE). JUCE is used under its AGPLv3 option.
+The source of every release is attached to it. Third-party components are
+listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+MPC, Akai, Roland, Ensoniq, E-mu, Kurzweil and Ableton are trademarks of their
+owners. SECTOR 3060 is not affiliated with, endorsed by or licensed from them.
