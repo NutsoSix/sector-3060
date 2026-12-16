@@ -3,6 +3,20 @@
 SECTOR 3060 is MPC 3060 (v1.6.0) and SECTOR-9 (v0.3.1, commit 81f2776) in one
 plugin. The MPC 3060 history below is kept as it was.
 
+## 1.3.0 - 2026-12-16: E-mu Envelopes
+
+- **E-mu Emulator III zones play their own amp envelope again.** In the S-9
+  ENGINE, an E-mu III / IIIx / ESI-32 program now plays each zone with its
+  stored attack, hold, decay, sustain and release, as SECTOR-9 does. Before,
+  all of them used the S-9 pad's ENV. The times come from emu3bm's table
+  (0 to 163.69 s, GPLv3, credited in THIRD_PARTY_LICENSES.md). MPC 3060 left
+  that table out while it was closed source, and SECTOR 3060 is AGPLv3 now.
+  E4 and Kurzweil zone envelopes already worked.
+- The disk reader is the same as SECTOR-9's (commit 81f2776) again, apart
+  from the Ableton hook.
+- The 3060 pads are unchanged: a disk program loaded onto them still uses
+  the pad envelope.
+
 ## 1.2.0 - 2026-12-15: Pad Source
 
 - **Open source.** SECTOR 3060 is now under the GNU AGPLv3 (LICENSE.txt,

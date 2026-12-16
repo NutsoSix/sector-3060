@@ -1,6 +1,6 @@
 # SECTOR 3060 — User Manual
 
-Version 1.2.0 (MPC 3060 1.6.0 + SECTOR-9 0.3.1) · Windows VST3 + Standalone · Built with Audio Plugin
+Version 1.3.0 (MPC 3060 1.6.0 + SECTOR-9 0.3.1) · Windows VST3 + Standalone · Built with Audio Plugin
 Coder (APC)
 
 SECTOR 3060 is a vintage-style drum sampler: 16 pads × 4 banks, a switchable
@@ -24,7 +24,7 @@ Akai Professional.
 
 ### Installer
 
-Run `SECTOR3060-1.2.0-Windows-Setup.exe` and follow the prompts. The installer
+Run `SECTOR3060-1.3.0-Windows-Setup.exe` and follow the prompts. The installer
 offers these components:
 
 | Component | What it installs | Default location |
@@ -604,7 +604,8 @@ receives are recorded too.
 
 **From the LIBRARY.** Select a disk program and press **TO S-9 (KEYMAPPED)**:
 the whole program loads with every key zone, velocity layer and loop (the 3060
-pads take only the top layer). A disk sample or audio file goes to **S-9 PAD n**
+pads take only the top layer). E-mu Emulator III, E4 and Kurzweil zones keep
+their own amp envelope, which replaces the S-9 pad's ENV for that zone. A disk sample or audio file goes to **S-9 PAD n**
 (n follows the target pad), a folder fills the engine's pads, a disk image
 mounts in the engine's own LIBRARY.
 

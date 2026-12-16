@@ -7,10 +7,12 @@ SECTOR 3060 includes the following components.
 The S-9 ENGINE (sampler, disk readers, CHOP, STRETCH, DAC / PREAMP machines)
 comes from SECTOR-9 (NutsoSix, AGPLv3: https://github.com/NutsoSix/sector9),
 commit 81f2776. The disk formats were worked out from public documentation
-and from measuring real disks. These projects were used as documentation
-only, and no code was copied from them: emu3fs / emu3bm (David García Goñi,
-GPL) and mpc2emu's format notes (GPL). This copy leaves out emu3bm's E-mu III
-envelope time table.
+and from measuring real disks. These projects were used as documentation:
+akaiutil and EnsoniqFS (GPL-2.0), emu3fs and emu3bm (GPL), mpc2emu (GPL),
+epstool, samplerdisc (MIT) and the S-760 Emulator (BSD). There is one
+exception. The E-mu Emulator III envelope time table (128 values) is taken
+from emu3bm (David García Goñi, GPLv3), whose license combines with the
+AGPLv3 (AGPLv3 section 13). No other code from these projects is included.
 
 ## NeuralAmpModelerCore
 
