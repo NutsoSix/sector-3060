@@ -1,0 +1,6 @@
+# Build output and the JUCE checkout (see BUILD.md)
+/build/
+/_tools/JUCE/
+/out/
+*.user
+.vs/

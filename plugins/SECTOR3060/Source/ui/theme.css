@@ -1,0 +1,812 @@
+/* =============================================================================
+
+   MPC 3060 XL — theme layer (v1.4, design map v3).
+
+   Sits AFTER apc-core.css and apc-components.css so these tokens win. Layout
+   geometry stays in the composer-emitted absolute rem cells; nothing here
+   computes geometry.
+
+   Look: dark glass top deck, black knob strip with neon value rings, brushed
+   silver bottom deck, one centre pad block whose rims glow in the active
+   bank colour (A magenta, B cyan, C amber, D blue).
+
+   ============================================================================= */
+
+:root {
+  --cols: 80;
+  --rows: 44;
+  --apc-letterbox: var(--background);
+
+  --background: #050608;
+  --plate: #B9BDC2;
+  --plate-2: #A9ADB3;
+  --surface: #14161A;
+  --inset: #05070A;
+  --rule: #7C8187;
+  --rule-2: #3A3F46;
+  --ink: #1B1D21;
+  --ink-2: #8B939C;
+  --accent: #FFB23E;
+  --accent-2: #FF4D5E;
+  --lcd: #2BE4FF;
+  --lcd-ink: #08140A;
+  --pink: #FF3DB8;
+  --cyan: #2BE4FF;
+  --blue: #3D7BFF;
+  --grip-ink: #5A5F66;
+  --font-ui: 'Roboto Mono', ui-monospace, monospace;
+
+  /* XL supporting tones */
+  --glass: #0B0D11;
+  --glass-2: #12151B;
+  --deck-ink: #DDE3EA;
+  --deck-ink-2: #8B939C;
+  --silver-ink: #23262B;
+  --silver-ink-2: #4A4F56;
+  --violet: #9B5CFF;
+
+  /* active bank colour (set by data-bank on the plate) */
+  --bank: var(--pink);
+  --bank-rgb: 255, 61, 184;
+
+  --t-label: .4375rem;
+  --t-value: .5625rem;
+  --t-micro: .375rem;
+  --t-readout: .5625rem;
+}
+
+.apc-plate[data-bank="b"] { --bank: var(--cyan);   --bank-rgb: 43, 228, 255; }
+.apc-plate[data-bank="c"] { --bank: var(--accent); --bank-rgb: 255, 178, 62; }
+.apc-plate[data-bank="d"] { --bank: var(--blue);   --bank-rgb: 61, 123, 255; }
+
+/* ---- chassis -------------------------------------------------------------- */
+
+.apc-plate {
+  outline: 1px solid #2A2E34;
+  outline-offset: -1px;
+  border-radius: 3px;
+  background:
+    linear-gradient(180deg, #17191E 0%, #0E1013 34.5%, #0A0B0E 35%, #0A0B0E 49.6%,
+                    #C9CDD2 50.2%, #B4B8BE 76%, #9EA3A9 100%);
+  box-shadow:
+    0 0 3rem rgba(0, 0, 0, .85),
+    inset 0 0 0 2px rgba(255, 255, 255, .05);
+}
+
+/* brushed metal on the bottom deck */
+#sec-pool,
+#sec-pads,
+#sec-matrix {
+  border-radius: var(--r-panel);
+  border: 1px solid #8C9197;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, .07) 0 .03rem, rgba(0, 0, 0, .035) .03rem .07rem),
+    linear-gradient(180deg, #D7DBDF, #BFC3C8 55%, #A8ADB3);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .7),
+    inset 0 -1px 0 rgba(0, 0, 0, .25),
+    0 .15rem .4rem rgba(0, 0, 0, .45);
+}
+
+/* the pad block is a recessed black well in the silver */
+#sec-pads {
+  border: 1px solid #5E6369;
+  background:
+    linear-gradient(180deg, #1A1C21, #0C0D10);
+  box-shadow:
+    inset 0 .1rem .5rem rgba(0, 0, 0, .9),
+    0 0 0 .18rem #9EA3A9,
+    0 0 0 .25rem #6E7379,
+    0 0 1.25rem rgba(var(--bank-rgb), .22);
+  transition: box-shadow .2s ease;
+}
+
+/* dark glass top deck */
+#sec-header,
+#sec-wave,
+#sec-converter {
+  border-radius: var(--r-panel);
+  border: 1px solid #2C3038;
+  background:
+    radial-gradient(120% 90% at 20% 0%, rgba(255, 255, 255, .06), transparent 55%),
+    linear-gradient(180deg, #1B1E24, #0D0F13);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .08),
+    0 .2rem .6rem rgba(0, 0, 0, .6);
+}
+
+#sec-wave {
+  background:
+    radial-gradient(90% 70% at 50% 40%, rgba(43, 228, 255, .06), transparent 70%),
+    linear-gradient(180deg, #0B0D12, #06070A);
+  border: 1px solid #3A3F48;
+  box-shadow:
+    inset 0 0 0 .2rem #15181D,
+    inset 0 0 1.5rem rgba(0, 0, 0, .9),
+    0 0 1.2rem rgba(43, 228, 255, .08),
+    0 .2rem .6rem rgba(0, 0, 0, .6);
+}
+
+/* black knob strip */
+#sec-elastic {
+  border-radius: var(--r-panel);
+  border: 1px solid #23262C;
+  background: linear-gradient(180deg, #121418, #08090B);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05);
+}
+
+.apc-sec-tag {
+  color: var(--deck-ink-2);
+  opacity: .7;
+}
+
+#sec-pool .apc-sec-tag,
+#sec-matrix .apc-sec-tag {
+  color: var(--silver-ink-2);
+  opacity: .9;
+}
+
+/* ---- brand ------------------------------------------------------------------ */
+
+#ctl-brand {
+  display: flex;
+  align-items: center;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: .06em;
+  color: transparent;
+  background: linear-gradient(180deg, #FFFFFF, #B9C0C8 55%, #7E868F);
+  -webkit-background-clip: text;
+  background-clip: text;
+  text-shadow: none;
+  filter: drop-shadow(0 .05rem 0 rgba(0, 0, 0, .8));
+}
+
+#ctl-brand-xl {
+  display: flex;
+  align-items: center;
+  font-size: 1.35rem;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: .02em;
+  color: var(--pink);
+  text-shadow: 0 0 .35rem rgba(255, 61, 184, .85), 0 0 1rem rgba(255, 61, 184, .4);
+}
+
+#ctl-brand-sub {
+  display: flex;
+  align-items: center;
+  font-size: .375rem;
+  letter-spacing: .16em;
+  color: var(--cyan);
+  opacity: .85;
+}
+
+/* ---- screens: neon glass ---------------------------------------------------- */
+
+.apc-screen {
+  font-size: .5rem;
+  letter-spacing: .08em;
+  padding: 0 .375rem;
+  color: var(--cyan);
+  background: linear-gradient(180deg, #070A0E, #0A0E14);
+  border: 1px solid #262B33;
+  border-radius: 3px;
+  box-shadow: inset 0 .05rem .3rem rgba(0, 0, 0, .9);
+  text-shadow: 0 0 .25rem rgba(43, 228, 255, .55);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#ctl-lcd-pad,
+#ctl-lcd-engine,
+#ctl-lcd-bank {
+  justify-content: flex-start;
+  align-items: center;
+  font-weight: 700;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, .025) 0 .06rem, transparent .06rem .12rem),
+    linear-gradient(180deg, #06121A, #04090D);
+  border: 1px solid #1F3A48;
+  box-shadow:
+    inset 0 .05rem .4rem rgba(0, 0, 0, .95),
+    0 0 .6rem rgba(43, 228, 255, .12);
+}
+
+#ctl-lcd-pad {
+  font-size: .8125rem;
+  letter-spacing: .14em;
+  color: #BFF6FF;
+  text-shadow: 0 0 .3rem rgba(43, 228, 255, .9), 0 0 .8rem rgba(43, 228, 255, .35);
+}
+
+#ctl-lcd-engine,
+#ctl-lcd-bank {
+  font-size: .5rem;
+  letter-spacing: .1em;
+}
+
+#ctl-lcd-bank {
+  color: var(--bank);
+  text-shadow: 0 0 .3rem rgba(var(--bank-rgb), .75);
+}
+
+#ctl-conv-mode {
+  color: var(--accent);
+  justify-content: center;
+  font-weight: 700;
+  text-shadow: 0 0 .3rem rgba(255, 178, 62, .6);
+}
+
+#ctl-conv-hint,
+#ctl-wave-info,
+#ctl-pool-status {
+  justify-content: flex-start;
+}
+
+#ctl-wave-info {
+  color: var(--pink);
+  text-shadow: 0 0 .25rem rgba(255, 61, 184, .55);
+}
+
+/* ---- neon signal-flow graphic on the centre screen ------------------------- */
+
+#ctl-flow {
+  border-radius: 3px;
+  background:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 25' preserveAspectRatio='none'><defs><filter id='g' x='-20%25' y='-50%25' width='140%25' height='200%25'><feGaussianBlur stdDeviation='1.1'/></filter></defs><g fill='none' stroke-width='.9'><g stroke='%232BE4FF'><path d='M6 3 C70 3 120 12.5 196 12.5'/><path d='M6 8 C70 8 120 12.5 196 12.5'/><path d='M6 12.5 L196 12.5'/><path d='M6 17 C70 17 120 12.5 196 12.5'/><path d='M6 22 C70 22 120 12.5 196 12.5'/></g><g stroke='%23FF3DB8'><path d='M394 3 C330 3 280 12.5 204 12.5'/><path d='M394 8 C330 8 280 12.5 204 12.5'/><path d='M394 12.5 L204 12.5'/><path d='M394 17 C330 17 280 12.5 204 12.5'/><path d='M394 22 C330 22 280 12.5 204 12.5'/></g><g filter='url(%23g)' stroke-width='2.2' opacity='.55'><path stroke='%232BE4FF' d='M6 12.5 L196 12.5'/><path stroke='%23FF3DB8' d='M394 12.5 L204 12.5'/></g></g><circle cx='200' cy='12.5' r='3' fill='%23FFFFFF'/><circle cx='200' cy='12.5' r='6' fill='%23FFFFFF' opacity='.18'/></svg>") center / 100% 100% no-repeat,
+    linear-gradient(180deg, #06080C, #090B10);
+  border: 1px solid #1C2028;
+  box-shadow: inset 0 0 .6rem rgba(0, 0, 0, .9);
+}
+
+/* ---- knobs: black dials, neon value rings ---------------------------------- */
+
+.apc-knob {
+  position: relative;
+  padding: .125rem;
+  --ring: var(--cyan);
+  --ring-rgb: 43, 228, 255;
+  --v: 0;
+}
+
+#ctl-tuning, #ctl-punch, #ctl-dac_jitter         { --ring: var(--pink);   --ring-rgb: 255, 61, 184; }
+#ctl-decay, #ctl-swing, #ctl-filter_cutoff       { --ring: var(--cyan);   --ring-rgb: 43, 228, 255; }
+#ctl-timestretch, #ctl-drive, #ctl-resonance     { --ring: var(--accent); --ring-rgb: 255, 178, 62; }
+#ctl-formant, #ctl-compand                       { --ring: var(--violet); --ring-rgb: 155, 92, 255; }
+
+.apc-knob-dial {
+  cursor: ns-resize;
+  border-radius: 50%;
+  border: none;
+  /* value arc: -135deg .. +135deg, lit up to --v */
+  background:
+    radial-gradient(circle, #1E2228 0 53%, #0A0B0E 54% 61%, transparent 62%),
+    conic-gradient(from -135deg,
+      var(--ring) 0 calc(var(--v) * 270deg),
+      rgba(255, 255, 255, .08) calc(var(--v) * 270deg) 270deg,
+      transparent 270deg 360deg);
+  box-shadow:
+    0 0 .45rem rgba(var(--ring-rgb), .35),
+    0 .12rem .25rem rgba(0, 0, 0, .7);
+}
+
+.apc-knob-dial::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 70%;
+  height: 70%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 36% 28%, #4A5058, #22262C 45%, #121418 75%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .18),
+    0 .08rem .2rem rgba(0, 0, 0, .9);
+}
+
+.apc-knob-pointer {
+  background: #FFFFFF;
+  box-shadow: 0 0 .2rem rgba(var(--ring-rgb), .9);
+  z-index: 1;
+}
+
+.apc-knob .apc-knob-value {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  transform: translateX(-50%);
+  font-size: .4375rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  color: #FFFFFF;
+  text-shadow: 0 0 .25rem rgba(var(--ring-rgb), .9);
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 2;
+}
+
+.apc-knob.is-active .apc-knob-value {
+  opacity: 1;
+}
+
+.apc-knob .apc-ctl-label {
+  font-size: .4375rem;
+  letter-spacing: .13em;
+  color: var(--ring);
+  text-shadow: 0 0 .2rem rgba(var(--ring-rgb), .45);
+}
+
+/* matrix_amount is the big chrome jog wheel */
+#ctl-matrix_amount {
+  --ring: var(--bank);
+  --ring-rgb: var(--bank-rgb);
+}
+
+#ctl-matrix_amount .apc-knob-dial {
+  background:
+    radial-gradient(circle, #2A2E34 0 60%, #0A0B0E 61% 66%, transparent 67%),
+    conic-gradient(from -135deg,
+      var(--ring) 0 calc(var(--v) * 270deg),
+      rgba(0, 0, 0, .25) calc(var(--v) * 270deg) 270deg,
+      transparent 270deg 360deg);
+  box-shadow:
+    0 0 1rem rgba(var(--ring-rgb), .35),
+    0 .3rem .6rem rgba(0, 0, 0, .55);
+}
+
+#ctl-matrix_amount .apc-knob-dial::before {
+  width: 78%;
+  height: 78%;
+  background:
+    repeating-conic-gradient(from 0deg, rgba(255, 255, 255, .10) 0 2deg, rgba(0, 0, 0, .10) 2deg 4deg),
+    radial-gradient(circle at 38% 30%, #FFFFFF, #C9CED4 25%, #8A9098 60%, #5B6168 100%);
+  box-shadow:
+    inset 0 .1rem .2rem rgba(255, 255, 255, .6),
+    inset 0 -.15rem .3rem rgba(0, 0, 0, .45),
+    0 .15rem .4rem rgba(0, 0, 0, .8);
+}
+
+#ctl-matrix_amount .apc-knob-dial::after {
+  /* finger dimple */
+  content: "";
+  position: absolute;
+  left: 60%;
+  top: 22%;
+  width: 14%;
+  height: 14%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #6B7178, #C4C9CF);
+  box-shadow: inset 0 .05rem .1rem rgba(0, 0, 0, .6);
+}
+
+#ctl-matrix_amount .apc-knob-pointer {
+  background: var(--ring);
+  box-shadow: 0 0 .35rem rgba(var(--ring-rgb), 1);
+  width: .14rem;
+  height: 26%;
+  top: 11%;
+}
+
+#ctl-matrix_amount .apc-ctl-label {
+  color: var(--silver-ink);
+  text-shadow: none;
+}
+
+/* ---- fader --------------------------------------------------------------- */
+
+.apc-fader .apc-ctl-label {
+  font-size: .375rem;
+  letter-spacing: .13em;
+  color: var(--deck-ink-2);
+}
+
+.apc-fader-track {
+  cursor: ns-resize;
+  width: .3125rem;
+  background: #030405;
+  border: 1px solid #2A2E35;
+  box-shadow: inset 0 0 .2rem rgba(0, 0, 0, .9), 0 0 .3rem rgba(43, 228, 255, .15);
+}
+
+.apc-fader-cap {
+  width: 1.75rem;
+  height: .75rem;
+  background: linear-gradient(180deg, #E9ECEF, #A6ABB1 50%, #7C8187);
+  border: 1px solid #3A3E44;
+  box-shadow: 0 .1rem .2rem rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .7);
+}
+
+.apc-fader-cap::after {
+  content: "";
+  position: absolute;
+  left: .125rem;
+  right: .125rem;
+  top: 50%;
+  height: 1px;
+  background: var(--cyan);
+  box-shadow: 0 0 .2rem var(--cyan);
+  transform: translateY(-50%);
+}
+
+#ctl-clock-num {
+  justify-content: center;
+  color: var(--cyan);
+  text-shadow: 0 0 .25rem rgba(43, 228, 255, .6);
+}
+
+/* ---- labels --------------------------------------------------------------- */
+
+.apc-ctl-label {
+  font-size: .4375rem;
+  letter-spacing: .12em;
+  color: var(--deck-ink-2);
+}
+
+#ctl-pool-count,
+#ctl-hint-1,
+#ctl-hint-2,
+#ctl-hint-3 {
+  display: flex;
+  align-items: center;
+  font-size: .375rem;
+  color: var(--silver-ink-2);
+}
+
+#ctl-wave-hint {
+  display: flex;
+  align-items: center;
+  font-size: .375rem;
+  color: var(--deck-ink-2);
+}
+
+#ctl-nam-status {
+  display: flex;
+  align-items: center;
+  padding: 0 .375rem;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #070A0E, #0A0E14);
+  border: 1px solid #262B33;
+  color: var(--deck-ink-2);
+}
+
+#ctl-nam-status.is-loaded {
+  color: #7FFFA8;
+  text-shadow: 0 0 .25rem rgba(127, 255, 168, .6);
+}
+
+#ctl-nam-status.is-approx,
+#ctl-nam-status.is-loading {
+  color: var(--accent);
+}
+
+#ctl-nam-status.is-loading { opacity: .75; }
+
+#ctl-nam-status.is-error,
+#ctl-nam-status.is-bypassed {
+  color: var(--accent-2);
+}
+
+/* ---- chips: rubber keys ---------------------------------------------------- */
+
+.apc-chip {
+  font-size: .4375rem;
+  font-weight: 700;
+  letter-spacing: .1em;
+  color: #D7DCE2;
+  background: linear-gradient(180deg, #3A3E45, #1E2126);
+  border: 1px solid #0E1013;
+  border-radius: var(--r-control);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .14),
+    0 .08rem .16rem rgba(0, 0, 0, .55);
+  cursor: pointer;
+}
+
+.apc-chip:hover {
+  color: #FFFFFF;
+  border-color: var(--cyan);
+}
+
+.apc-chip:active {
+  transform: translateY(1px);
+}
+
+.apc-chip.is-on {
+  color: #04161A;
+  background: linear-gradient(180deg, #8FF3FF, var(--cyan));
+  border-color: #BFF8FF;
+  box-shadow: 0 0 .5rem rgba(43, 228, 255, .6), inset 0 1px 0 rgba(255, 255, 255, .6);
+}
+
+.apc-chip.is-armed {
+  color: var(--pink);
+  border-color: var(--pink);
+  box-shadow: 0 0 .4rem rgba(255, 61, 184, .45);
+}
+
+#ctl-pool-clear {
+  color: #FFB0B8;
+}
+
+/* NAM page key: the big magenta function key */
+#ctl-seq-chip {
+  font-size: .5rem;
+  letter-spacing: .16em;
+}
+
+#ctl-seq-chip.is-on {
+  color: #1A0412;
+  background: linear-gradient(180deg, #FF9BDD, var(--pink));
+  border-color: #FFC4EA;
+  box-shadow: 0 0 .6rem rgba(255, 61, 184, .65);
+}
+
+#ctl-seq-chip.is-armed {
+  color: #7FFFA8;
+  border-color: #7FFFA8;
+  box-shadow: 0 0 .4rem rgba(127, 255, 168, .4);
+}
+
+/* bank keys: each its own colour, inside the pad block */
+#ctl-bank-a { --key: var(--pink);   --key-rgb: 255, 61, 184; }
+#ctl-bank-b { --key: var(--cyan);   --key-rgb: 43, 228, 255; }
+#ctl-bank-c { --key: var(--accent); --key-rgb: 255, 178, 62; }
+#ctl-bank-d { --key: var(--blue);   --key-rgb: 61, 123, 255; }
+
+#ctl-bank-a,
+#ctl-bank-b,
+#ctl-bank-c,
+#ctl-bank-d {
+  font-size: .375rem;
+  color: var(--key);
+  background: linear-gradient(180deg, #24272D, #121418);
+  border: 1px solid rgba(var(--key-rgb), .45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+
+#ctl-bank-a.is-on,
+#ctl-bank-b.is-on,
+#ctl-bank-c.is-on,
+#ctl-bank-d.is-on {
+  color: #08090B;
+  background: var(--key);
+  border-color: var(--key);
+  box-shadow: 0 0 .6rem rgba(var(--key-rgb), .8);
+}
+
+/* ---- flips ----------------------------------------------------------------- */
+
+.apc-flip-cap {
+  font-size: .5rem;
+  letter-spacing: .1em;
+  color: #E8ECF0;
+  background: linear-gradient(180deg, #33373E, #17191D);
+  border: 1px solid #0E1013;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 .1rem .2rem rgba(0, 0, 0, .5);
+}
+
+.apc-flip-cap:hover {
+  border-color: var(--cyan);
+}
+
+.apc-flip .apc-ctl-label {
+  font-size: .375rem;
+  letter-spacing: .14em;
+  color: var(--silver-ink-2);
+}
+
+#ctl-engine_mode .apc-flip-value {
+  color: var(--accent);
+  text-shadow: 0 0 .3rem rgba(255, 178, 62, .7);
+  font-size: .625rem;
+}
+
+#ctl-matrix_dest .apc-flip-value {
+  color: var(--pink);
+  text-shadow: 0 0 .3rem rgba(255, 61, 184, .7);
+}
+
+/* ---- waveform + meter wells --------------------------------------------------- */
+
+#cv-waveform {
+  border: 1px solid #1F242C;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #05070A, #030405);
+  box-shadow: inset 0 0 .8rem rgba(0, 0, 0, .9), 0 0 .5rem rgba(43, 228, 255, .07);
+}
+
+#cv-waveform canvas {
+  cursor: crosshair;
+}
+
+#cv-meter-master {
+  border: 1px solid #1F242C;
+  border-radius: 3px;
+  background: #030405;
+}
+
+/* ---- pads: black rubber, neon rims in the bank colour ---------------------- */
+
+.apc-pad {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: .25rem .3125rem;
+  border-radius: .3rem;
+  border: .09rem solid rgba(var(--bank-rgb), .85);
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, .07), transparent 60%),
+    linear-gradient(180deg, #2A2D33, #17191D 70%, #131518);
+  box-shadow:
+    0 0 .45rem rgba(var(--bank-rgb), .45),
+    inset 0 0 .35rem rgba(var(--bank-rgb), .25),
+    inset 0 -.12rem .25rem rgba(0, 0, 0, .55),
+    0 .12rem .2rem rgba(0, 0, 0, .7);
+  color: var(--deck-ink-2);
+  font-family: var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .12s linear, box-shadow .12s linear, background .12s linear;
+}
+
+.apc-pad:hover {
+  box-shadow:
+    0 0 .7rem rgba(var(--bank-rgb), .65),
+    inset 0 0 .45rem rgba(var(--bank-rgb), .35),
+    0 .12rem .2rem rgba(0, 0, 0, .7);
+}
+
+.apc-pad-tags {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.apc-pad-num {
+  font-size: .375rem;
+  letter-spacing: .12em;
+  color: rgba(var(--bank-rgb), .9);
+}
+
+.apc-pad-led {
+  width: .3rem;
+  height: .3rem;
+  border-radius: 50%;
+  background: #22262C;
+  border: 1px solid #08090B;
+}
+
+.apc-pad.is-loaded .apc-pad-led {
+  background: #7FFFA8;
+  box-shadow: 0 0 .25rem rgba(127, 255, 168, .8);
+}
+
+.apc-pad.is-missing .apc-pad-led {
+  background: var(--accent-2);
+  box-shadow: 0 0 .25rem rgba(255, 77, 94, .8);
+}
+
+.apc-pad-name {
+  font-size: .4rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  color: #E6EAEE;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.apc-pad.is-missing .apc-pad-name {
+  color: var(--accent-2);
+}
+
+.apc-pad-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.apc-pad-key {
+  font-size: .3125rem;
+  line-height: 1;
+  color: var(--deck-ink-2);
+  border: 1px solid #3A3F46;
+  border-radius: 2px;
+  padding: .0625rem .15rem;
+}
+
+.apc-pad.has-memory::after {
+  content: "M";
+  position: absolute;
+  right: .3rem;
+  bottom: .28rem;
+  font-size: .3125rem;
+  line-height: 1;
+  font-weight: 800;
+  color: #04110A;
+  background: #7FFFA8;
+  border-radius: 2px;
+  padding: .0625rem .15rem;
+  box-shadow: 0 0 .25rem rgba(127, 255, 168, .6);
+}
+
+.apc-pad.is-selected {
+  border-color: #FFFFFF;
+  box-shadow:
+    0 0 0 .08rem rgba(var(--bank-rgb), .9),
+    0 0 .8rem rgba(var(--bank-rgb), .7),
+    inset 0 0 .5rem rgba(var(--bank-rgb), .35);
+}
+
+.apc-pad.is-selected .apc-pad-num {
+  color: #FFFFFF;
+}
+
+/* hit: the pad lights up, brighter for harder hits (--hit = velocity) */
+.apc-pad.is-hit {
+
+  background:
+    radial-gradient(circle at 50% 45%, rgba(255, 255, 255, calc(.55 * var(--hit, 1))), transparent 70%),
+    rgba(var(--bank-rgb), calc(.35 + .5 * var(--hit, 1)));
+  border-color: #FFFFFF;
+  box-shadow:
+    0 0 calc(.6rem + .9rem * var(--hit, 1)) rgba(var(--bank-rgb), .95),
+    inset 0 0 .6rem rgba(255, 255, 255, .45);
+  transition: none;
+}
+
+.apc-pad.is-hit .apc-pad-name,
+.apc-pad.is-hit .apc-pad-num,
+.apc-pad.is-hit .apc-pad-key {
+  color: #050608;
+}
+
+.apc-pad.is-drop {
+  border-color: #FFFFFF;
+  box-shadow: 0 0 .9rem rgba(255, 255, 255, .6);
+}
+
+#ctl-nam-status.is-drop,
+#ctl-nam-load.is-drop {
+  border-color: var(--cyan);
+  box-shadow: inset 0 0 0 1px var(--cyan), 0 0 .5rem rgba(43, 228, 255, .5);
+}
+
+/* ---- gripper ------------------------------------------------------------- */
+
+.apc-grip::before {
+  opacity: .55;
+}
+
+.apc-grip:hover::before {
+  opacity: .95;
+}
+
+/* SECTOR 3060 PAD SOURCE: pads that play the S-9 engine light cyan. */
+.apc-pad.is-s9.is-loaded .apc-pad-led {
+  background: #5FD8FF;
+  box-shadow: 0 0 .25rem rgba(95, 216, 255, .85);
+}
+
+.apc-pad.is-s9 .apc-pad-name {
+  color: #BFEFFF;
+}
+
+#ctl-padsrc-title {
+  font-size: .42rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-align: center;
+}
+
+[id^="ctl-padsrc-"].apc-chip {
+  font-size: .4rem;
+  letter-spacing: .04em;
+}

@@ -1,0 +1,68 @@
+# Build SECTOR 3060 and run its tests on every push and pull request.
+# Disk checks use SECTOR-9's synthetic fixtures, made from the SECTOR-9 commit
+# the engine was copied from. Ableton checks need Live's Core Library, which a
+# runner does not have, so they skip.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: JUCE 9.0.1
+        uses: actions/cache@v4
+        id: juce
+        with:
+          path: _tools/JUCE
+          key: juce-9.0.1
+
+      - name: Fetch JUCE
+        if: steps.juce.outputs.cache-hit != 'true'
+        run: git clone --branch 9.0.1 --depth 1 https://github.com/juce-framework/JUCE _tools/JUCE
+
+      - name: WebView2 SDK
+        shell: pwsh
+        run: nuget install Microsoft.Web.WebView2 -Version 1.0.3485.44 -OutputDirectory "$env:LOCALAPPDATA\PackageManagement\NuGet\Packages"
+
+      - name: SECTOR-9 fixtures (commit 81f2776)
+        shell: pwsh
+        run: |
+          git clone https://github.com/NutsoSix/sector9 ../sector9
+          git -C ../sector9 checkout --quiet 81f2776
+          python -I ../sector9/tools/make_fixtures.py "$env:RUNNER_TEMP/s9fixtures"
+
+      - name: Configure
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+
+      - name: Build
+        run: cmake --build build --config Release --target SECTOR3060_VST3 SECTOR3060Tests SECTOR3060SeqSmoke -- /m
+
+      - name: Contract tests
+        shell: pwsh
+        env:
+          SECTOR9_FIXTURES: ${{ runner.temp }}/s9fixtures
+        run: |
+          & "build/plugins/SECTOR3060/SECTOR3060Tests_artefacts/Release/SECTOR3060Tests.exe"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Processor smoke test
+        shell: pwsh
+        env:
+          SECTOR9_FIXTURES: ${{ runner.temp }}/s9fixtures
+        run: |
+          & "build/plugins/SECTOR3060/SECTOR3060SeqSmoke_artefacts/Release/SECTOR3060SeqSmoke.exe"
+          if ($LASTEXITCODE -ne 0) { exit 1 }

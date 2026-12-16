@@ -1,5 +1,7 @@
 # SECTOR 3060
 
+[![CI](https://github.com/NutsoSix/sector-3060/actions/workflows/ci.yml/badge.svg)](https://github.com/NutsoSix/sector-3060/actions/workflows/ci.yml)
+
 <img src="docs/icon.png" width="96" align="right" alt="">
 
 A drum sampler and sequencer for Windows (VST3 and a standalone app with ASIO),
@@ -88,8 +90,10 @@ the plugin.
 
 ## Build from source
 
-Download `SECTOR3060-x.y.z-source.zip` from a release and follow its
-`BUILD.md`. You need Visual Studio 2022, CMake and JUCE 9.0.1.
+The full source is in this repository; see [BUILD.md](BUILD.md). You need
+Visual Studio 2022, CMake and JUCE 9.0.1. Every release also carries the same
+source as `SECTOR3060-x.y.z-source.zip`. GitHub Actions builds it and runs the
+tests on every push.
 
 ## License
 

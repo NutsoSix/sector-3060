@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MPC3060 — APC design preview</title>
+<link rel="stylesheet" href="apc-ui/apc-core.css">
+<link rel="stylesheet" href="apc-ui/apc-components.css">
+<style>
+:root {
+  --cols: 64;
+  --rows: 44;
+  --apc-letterbox: var(--background);
+  --background: #08090B;
+  --plate: #16181C;
+  --plate-2: #1F2228;
+  --surface: #121418;
+  --inset: #07080A;
+  --rule: #34383F;
+  --rule-2: #282C33;
+  --ink: #E9EBEE;
+  --ink-2: #98A1AA;
+  --accent: #F2A33A;
+  --accent-2: #E5453F;
+  --lcd: #7E9A5C;
+  --lcd-ink: #152010;
+  --pink: #EC4899;
+  --cyan: #22D3EE;
+  --grip-ink: #4A4E55;
+  --font-ui: 'Roboto Mono', ui-monospace, monospace;
+}
+
+</style>
+</head>
+<body>
+  <!-- composed from ui-map.json — do not hand-edit layout; edit the map -->
+<div class="apc-plate">
+    <div class="apc-cell apc-section" id="sec-header" style="left:0rem;top:0rem;width:64rem;height:4.75rem;"><span class="apc-sec-tag">MPC 3060 // HYBRID DRUM SAMPLER</span></div>
+    <div class="apc-cell apc-section" id="sec-lcd" style="left:0.75rem;top:5rem;width:31.5rem;height:6.75rem;"><span class="apc-sec-tag">VINTAGE LCD</span></div>
+    <div class="apc-cell apc-section" id="sec-converter" style="left:0.75rem;top:12.25rem;width:31.5rem;height:15.25rem;"><span class="apc-sec-tag">AD7548 CONVERTER &amp; DAC</span></div>
+    <div class="apc-cell apc-section" id="sec-elastic" style="left:0.75rem;top:28rem;width:31.5rem;height:8.25rem;"><span class="apc-sec-tag">ELASTIC / PITCH / ENVELOPE</span></div>
+    <div class="apc-cell apc-section" id="sec-matrix" style="left:0.75rem;top:36.75rem;width:31.5rem;height:7rem;"><span class="apc-sec-tag">NAM MATRIX</span></div>
+    <div class="apc-cell apc-section" id="sec-wave" style="left:32.5rem;top:5rem;width:31.5rem;height:13.5rem;"><span class="apc-sec-tag">ELASTIC WARP EDITOR</span></div>
+    <div class="apc-cell apc-section" id="sec-pads" style="left:32.5rem;top:19rem;width:31.5rem;height:18.75rem;"><span class="apc-sec-tag">16 VELOCITY PADS · BANK A</span></div>
+    <div class="apc-cell apc-section" id="sec-pool" style="left:32.5rem;top:38.25rem;width:31.5rem;height:5.5rem;"><span class="apc-sec-tag">SAMPLE POOL</span></div>
+    <div class="apc-cell apc-well" id="cv-waveform" style="left:33.25rem;top:6.25rem;width:30rem;height:8rem;"><canvas data-fit="fit_waveform"></canvas></div>
+    <div class="apc-cell apc-well" id="cv-meter-master" style="left:59.25rem;top:1rem;width:4rem;height:2.75rem;"><canvas data-fit="fit_meter_master"></canvas></div>
+    <div class="apc-cell apc-ctl-label" id="ctl-brand" style="left:1rem;top:0.75rem;width:10rem;height:2rem;">MPC 3060</div>
+    <div class="apc-cell apc-ctl-label" id="ctl-brand-sub" style="left:1rem;top:2.75rem;width:25rem;height:1.25rem;">HYBRID DRUM SAMPLER · 12-BIT AD7548 · NAM MATRIX</div>
+    <div class="apc-cell apc-flip" id="ctl-engine_mode" data-param="engine_mode" style="left:43rem;top:1rem;width:9.5rem;height:3.25rem;"><button class="apc-flip-cap"><span class="apc-flip-value">MPC 60</span></button><div class="apc-ctl-label">ENGINE</div></div>
+    <button class="apc-cell apc-chip" id="ctl-seq-chip" style="left:53.5rem;top:1.25rem;width:5rem;height:1.75rem;">▶ SEQ</button>
+    <div class="apc-cell apc-screen" id="ctl-lcd-pad" style="left:1.5rem;top:5.75rem;width:18.5rem;height:5.25rem;">PAD 01 · KICK 1</div>
+    <div class="apc-cell apc-screen" id="ctl-lcd-engine" style="left:20.5rem;top:5.75rem;width:11.25rem;height:2.25rem;">12-BIT · 40.0 kHz</div>
+    <div class="apc-cell apc-screen" id="ctl-lcd-bank" style="left:20.5rem;top:8.25rem;width:11.25rem;height:2.75rem;">BANK A · 0 SAMPLES</div>
+    <div class="apc-cell apc-fader" id="ctl-master_clock" data-param="master_clock" style="left:1.5rem;top:13.75rem;width:3.25rem;height:9.25rem;"><div class="apc-fader-track"><div class="apc-fader-cap"></div></div><div class="apc-ctl-label">DAC CLOCK</div></div>
+    <div class="apc-cell apc-ctl-label" id="ctl-clock-num" style="left:1.25rem;top:23.25rem;width:4rem;height:1rem;">40.0 kHz</div>
+    <div class="apc-cell apc-knob" id="ctl-drive" data-param="drive" style="left:5.75rem;top:14rem;width:6.25rem;height:6.25rem;"><div class="apc-knob-dial"><div class="apc-knob-pointer"></div></div><div class="apc-ctl-label">DRIVE</div></div>
+    <div class="apc-cell apc-knob" id="ctl-compand" data-param="compand" style="left:12.5rem;top:14rem;width:6.25rem;height:6.25rem;"><div class="apc-knob-dial"><div class="apc-knob-pointer"></div></div><div class="apc-ctl-label">COMPAND</div></div>
+    <div class="apc-cell apc-knob" id="ctl-dac_jitter" data-param="dac_jitter" style="left:19.25rem;top:14rem;width:6.25rem;height:6.25rem;"><div class="apc-knob-dial"><div class="apc-knob-pointer"></div></div><div class="apc-ctl-label">JITTER</div></div>
+    <div class="apc-cell apc-screen" id="ctl-conv-mode" style="left:26.25rem;top:14.5rem;width:5.5rem;height:2.5rem;">µ-LAW</div>
+    <div class="apc-cell apc-knob" id="ctl-filter_cutoff" data-param="filter_cutoff" style="left:5.75rem;top:21rem;width:6.25rem;height:6.25rem;"><div class="apc-knob-dial"><div class="apc-knob-pointer"></div></div><div class="apc-ctl-label">CUTOFF</div></div>
+    <div class="apc-cell apc-knob" id="ctl-resonance" data-param="resonance" style="left:12.5rem;top:21rem;width:6.25rem;height:6.25rem;"><div class="apc-knob-dial"><div class="apc-knob-pointer"></div></div><div class="apc-ctl-label">RESO</div></div>
+    <div class="apc-cell apc-screen" id="ctl-conv-hint" style="left:19.25rem;top:21.5rem;width:12.5rem;height:3.5rem;">2-POLE LPF · Q 0.5–10</div>
+    <div class="apc-cell apc-knob" id="ctl-tuning" data-param="tuning" style="left:1.5rem;top:29.25rem;width:4.5rem;height:6.25rem;"><div class="apc-knob-dial"><div class="apc-knob-pointer"></div></div><div class="apc-ctl-label">TUNE</div></div>
+    <div class="apc-cell apc-knob" id="ctl-decay" data-param="decay" style="left:6.5rem;top:29.25rem;width:4.5rem;height:6.25rem;"><div class="apc-knob-dial"><div class="apc-knob-pointer"></div></div><div class="apc-ctl-label">DECAY</div></div>
+    <div class="apc-cell apc-knob" id="ctl-timestretch" data-param="timestretch" style="left:11.5rem;top:29.25rem;width:4.5rem;height:6.25rem;"><div class="apc-knob-dial"><div class="apc-knob-pointer"></div></div><div class="apc-ctl-label">STRETCH</div></div>
+    <div class="apc-cell apc-knob" id="ctl-formant" data-param="formant" style="left:16.5rem;top:29.25rem;width:4.5rem;height:6.25rem;"><div class="apc-knob-dial"><div class="apc-knob-pointer"></div></div><div class="apc-ctl-label">FORMANT</div></div>
+    <div class="apc-cell apc-knob" id="ctl-punch" data-param="punch" style="left:21.5rem;top:29.25rem;width:4.5rem;height:6.25rem;"><div class="apc-knob-dial"><div class="apc-knob-pointer"></div></div><div class="apc-ctl-label">PUNCH</div></div>
+    <div class="apc-cell apc-knob" id="ctl-swing" data-param="swing" style="left:26.5rem;top:29.25rem;width:4.5rem;height:6.25rem;"><div class="apc-knob-dial"><div class="apc-knob-pointer"></div></div><div class="apc-ctl-label">SWING</div></div>
+    <div class="apc-cell apc-flip" id="ctl-matrix_dest" data-param="matrix_dest" style="left:1.5rem;top:38.25rem;width:9.5rem;height:3.75rem;"><button class="apc-flip-cap"><span class="apc-flip-value">TIMESTRETCH</span></button><div class="apc-ctl-label">DESTINATION</div></div>
+    <div class="apc-cell apc-knob" id="ctl-matrix_amount" data-param="matrix_amount" style="left:11.75rem;top:38rem;width:5.75rem;height:5.5rem;"><div class="apc-knob-dial"><div class="apc-knob-pointer"></div></div><div class="apc-ctl-label">AMOUNT</div></div>
+    <div class="apc-cell apc-ctl-label" id="ctl-nam-status" style="left:18.5rem;top:38.5rem;width:12.5rem;height:1.25rem;">NAM: NO MODEL — NATIVE DSP</div>
+    <button class="apc-cell apc-chip" id="ctl-nam-load" style="left:18.5rem;top:40rem;width:7rem;height:1.75rem;">LOAD .NAM</button>
+    <button class="apc-cell apc-chip" id="ctl-nam-bypass" style="left:26rem;top:40rem;width:5.25rem;height:1.75rem;">BYPASS</button>
+    <div class="apc-cell apc-ctl-label" id="ctl-wave-hint" style="left:33.25rem;top:14.5rem;width:17rem;height:1rem;">CLICK = PIN · DRAG = STRETCH</div>
+    <button class="apc-cell apc-chip" id="ctl-trim-chip" style="left:51rem;top:14.25rem;width:5rem;height:1.5rem;">TRIM</button>
+    <button class="apc-cell apc-chip" id="ctl-warp-chip" style="left:56.5rem;top:14.25rem;width:6rem;height:1.5rem;">WARP</button>
+    <div class="apc-cell apc-screen" id="ctl-wave-info" style="left:33.25rem;top:16rem;width:19rem;height:1.75rem;">TRIM 0–100% · PINS 0</div>
+    <button class="apc-cell apc-chip" id="ctl-del-pin" style="left:53rem;top:16rem;width:4.75rem;height:1.75rem;">DEL</button>
+    <button class="apc-cell apc-chip" id="ctl-load-wave" style="left:58.25rem;top:16rem;width:5rem;height:1.75rem;">LOAD</button>
+    <div class="apc-cell apc-ctl-label" id="ctl-bank-label" style="left:50.75rem;top:20.5rem;width:3.25rem;height:1.25rem;">BANK</div>
+    <button class="apc-cell apc-chip" id="ctl-bank-a" style="left:54.25rem;top:20.25rem;width:2rem;height:1.5rem;">A</button>
+    <button class="apc-cell apc-chip" id="ctl-bank-b" style="left:56.5rem;top:20.25rem;width:2rem;height:1.5rem;">B</button>
+    <button class="apc-cell apc-chip" id="ctl-bank-c" style="left:58.75rem;top:20.25rem;width:2rem;height:1.5rem;">C</button>
+    <button class="apc-cell apc-chip" id="ctl-bank-d" style="left:61rem;top:20.25rem;width:2rem;height:1.5rem;">D</button>
+    <div class="apc-cell apc-flip" id="ctl-pad-13" style="left:33.25rem;top:22.25rem;width:7.25rem;height:3.5rem;"><button class="apc-flip-cap"><span class="apc-flip-value">1</span></button><div class="apc-ctl-label">13 LOW TOM</div></div>
+    <div class="apc-cell apc-flip" id="ctl-pad-14" style="left:41rem;top:22.25rem;width:7.25rem;height:3.5rem;"><button class="apc-flip-cap"><span class="apc-flip-value">2</span></button><div class="apc-ctl-label">14 MID TOM</div></div>
+    <div class="apc-cell apc-flip" id="ctl-pad-15" style="left:48.75rem;top:22.25rem;width:7.25rem;height:3.5rem;"><button class="apc-flip-cap"><span class="apc-flip-value">3</span></button><div class="apc-ctl-label">15 HI TOM</div></div>
+    <div class="apc-cell apc-flip" id="ctl-pad-16" style="left:56.5rem;top:22.25rem;width:7.25rem;height:3.5rem;"><button class="apc-flip-cap"><span class="apc-flip-value">4</span></button><div class="apc-ctl-label">16 CRASH</div></div>
+    <div class="apc-cell apc-flip" id="ctl-pad-09" style="left:33.25rem;top:26.25rem;width:7.25rem;height:3.5rem;"><button class="apc-flip-cap"><span class="apc-flip-value">Q</span></button><div class="apc-ctl-label">09 CLOSED HH</div></div>
+    <div class="apc-cell apc-flip" id="ctl-pad-10" style="left:41rem;top:26.25rem;width:7.25rem;height:3.5rem;"><button class="apc-flip-cap"><span class="apc-flip-value">W</span></button><div class="apc-ctl-label">10 OPEN HH</div></div>
+    <div class="apc-cell apc-flip" id="ctl-pad-11" style="left:48.75rem;top:26.25rem;width:7.25rem;height:3.5rem;"><button class="apc-flip-cap"><span class="apc-flip-value">E</span></button><div class="apc-ctl-label">11 PEDAL HAT</div></div>
+    <div class="apc-cell apc-flip" id="ctl-pad-12" style="left:56.5rem;top:26.25rem;width:7.25rem;height:3.5rem;"><button class="apc-flip-cap"><span class="apc-flip-value">R</span></button><div class="apc-ctl-label">12 SHAKER</div></div>
+    <div class="apc-cell apc-flip" id="ctl-pad-05" style="left:33.25rem;top:30.25rem;width:7.25rem;height:3.5rem;"><button class="apc-flip-cap"><span class="apc-flip-value">A</span></button><div class="apc-ctl-label">05 FAT SNARE</div></div>
+    <div class="apc-cell apc-flip" id="ctl-pad-06" style="left:41rem;top:30.25rem;width:7.25rem;height:3.5rem;"><button class="apc-flip-cap"><span class="apc-flip-value">S</span></button><div class="apc-ctl-label">06 RIMSHOT</div></div>
+    <div class="apc-cell apc-flip" id="ctl-pad-07" style="left:48.75rem;top:30.25rem;width:7.25rem;height:3.5rem;"><button class="apc-flip-cap"><span class="apc-flip-value">D</span></button><div class="apc-ctl-label">07 CLAP 60</div></div>
+    <div class="apc-cell apc-flip" id="ctl-pad-08" style="left:56.5rem;top:30.25rem;width:7.25rem;height:3.5rem;"><button class="apc-flip-cap"><span class="apc-flip-value">F</span></button><div class="apc-ctl-label">08 CRACK</div></div>
+    <div class="apc-cell apc-flip" id="ctl-pad-01" style="left:33.25rem;top:34.25rem;width:7.25rem;height:3.5rem;"><button class="apc-flip-cap"><span class="apc-flip-value">Z</span></button><div class="apc-ctl-label">01 KICK 1</div></div>
+    <div class="apc-cell apc-flip" id="ctl-pad-02" style="left:41rem;top:34.25rem;width:7.25rem;height:3.5rem;"><button class="apc-flip-cap"><span class="apc-flip-value">X</span></button><div class="apc-ctl-label">02 KICK 2</div></div>
+    <div class="apc-cell apc-flip" id="ctl-pad-03" style="left:48.75rem;top:34.25rem;width:7.25rem;height:3.5rem;"><button class="apc-flip-cap"><span class="apc-flip-value">C</span></button><div class="apc-ctl-label">03 SUB BASS</div></div>
+    <div class="apc-cell apc-flip" id="ctl-pad-04" style="left:56.5rem;top:34.25rem;width:7.25rem;height:3.5rem;"><button class="apc-flip-cap"><span class="apc-flip-value">V</span></button><div class="apc-ctl-label">04 808 LOW</div></div>
+    <div class="apc-cell apc-screen" id="ctl-pool-status" style="left:33.25rem;top:39.5rem;width:19.5rem;height:1.75rem;">NO SAMPLES — DRAG FILES</div>
+    <button class="apc-cell apc-chip" id="ctl-pool-load" style="left:53.25rem;top:39.5rem;width:4.75rem;height:1.75rem;">LOAD</button>
+    <button class="apc-cell apc-chip" id="ctl-pool-clear" style="left:58.25rem;top:39.5rem;width:4.75rem;height:1.75rem;">CLEAR</button>
+    <div class="apc-cell apc-ctl-label" id="ctl-pool-count" style="left:33.25rem;top:41.5rem;width:30rem;height:1.5rem;">0 / 16 PADS LOADED · .WAV .AIFF .FLAC .MP3</div>
+    <div class="apc-grip" id="ctl-grip" title="Drag to resize"></div>
+</div>
+<script src="apc-ui/apc-fit.js"></script>
+<script>
+window.fit_meter_master = (function(label){ return function(ctx,w,h){
+    var st=getComputedStyle(document.documentElement);
+    var bg=st.getPropertyValue('--inset').trim()||'#07090b';
+    var accent=st.getPropertyValue('--accent').trim()||'#ff7a1a';
+    var ink2=st.getPropertyValue('--ink-2').trim()||'#8d99a6';
+    ctx.fillStyle=bg; ctx.fillRect(0,0,w,h);
+    var pad=Math.max(2,w*0.02);
+    var top=h*0.38, gapY=Math.max(2,h*0.07);
+    var barH=(h-top-pad-gapY)/2;
+    var segs=28, gap=Math.max(1,w*0.004);
+    var sw=(w-pad*2-gap*(segs-1))/segs;
+    for(var r=0;r<2;r++){
+      var lit=Math.round(segs*(r===0?0.74:0.66));
+      var y=top+r*(barH+gapY);
+      for(var i=0;i<segs;i++){
+        var x=pad+i*(sw+gap);
+        if(i<lit){
+          var t=i/(segs-1);
+          ctx.fillStyle=t>0.88?'#ff3b2f':(t>0.7?'#ffb020':accent);
+        } else ctx.fillStyle='rgba(255,255,255,.09)';
+        ctx.fillRect(x,y,sw,barH);
+      }
+    }
+    ctx.fillStyle=ink2;
+    ctx.font='600 '+Math.max(7,Math.round(h*0.18))+'px monospace';
+    ctx.textAlign='left'; ctx.textBaseline='top';
+    ctx.fillText(label||'LEVEL',pad,h*0.05);
+    ctx.textAlign='right';
+    ctx.fillText('-6.0',w-pad,h*0.05);
+  }; })("MASTER");
+  document.addEventListener("DOMContentLoaded", function () {
+    if (window.APC) APC.mountKit(document);
+  });
+</script>
+<!--
+  [note] Plate is 64 × 44 cells (square cells). At 1× with 16px cells the window is 1024 × 704 px; scale_range 0.6–1.75 with aspect locked and an in-page corner gripper.
+  [note] The waveform canvas is a live element in production (peaks, green trim line, red out line, magenta pins + elastic tension dashes); the composer has no painter for kind=waveform so the preview shows an empty recessed well. Everything else on the plate is final geometry.
+  [note] engine_mode is a two-position flip: MPC 60 (12-bit / 40 kHz nominal) and MPC 3000 (16-bit / 44.1 kHz nominal). It also re-seats the DAC clock preset on the UI action only.
+  [note] master_clock is a tall vertical fader because its 8 kHz–48 kHz range is the signature control; the numeric readout sits under it. Cutoff is logarithmic, everything else linear.
+  [note] Pad order is Akai hardware orientation: 13–16 on the top row, 1–4 on the bottom; pad 1 is bottom-left. Each pad prints its number, name and keyboard key.
+  [note] The pad grid uses the catalog 'custom' component as a footprint placeholder for the production pad (velocity LED, remove badge, drop-target highlight). 16 pad controls are non-parameter elements; all 15 spec parameters are bound elsewhere on the plate.
+  [note] matrix_dest flip cycles the seven spec destinations in spec order (Timestretch, Formant, Punch, Pitch, Cutoff, Drive, Decay); the amount knob is bipolar with a center detent.
+  [note] Bank chips and pool actions are native-function controls (no host parameter): bank switch, load/clear sample, load .nam, trim/warp mode, delete pin, sequencer transport.
+  [note] LCD is the backlit green monochrome screen from the prototype; its text is driven by pad state, not by a parameter.
+  [note] No cloud sample browser on the plate: removed from v1 scope (see architecture.md D7).
+-->
+</body>
+</html>

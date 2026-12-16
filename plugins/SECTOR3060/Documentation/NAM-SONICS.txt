@@ -1,0 +1,982 @@
+SECTOR 3060 v1.3.1 "Long Play"
+NAM SONICS REFERENCE
+Windows VST3 + Standalone
+Written 2026-12-01, updated 2026-12-08
+
+This file explains what the NAM stage does, how every control changes what the
+model hears or what happens to its output, and how different kinds of NAM
+models behave inside this particular instrument. It describes the shipped
+1.3.1 build. Numbers are the real ranges and defaults used by the code.
+
+All values are ASCII on purpose so the file opens cleanly in Notepad.
+
+
+===============================================================================
+1. THE SHORT VERSION
+===============================================================================
+
+SECTOR 3060 is a drum sampler with one global NAM model on the output bus. It is
+not a guitar-amp plugin with a per-pad amp. All 16 pads (and all 4 banks) are
+summed into a stereo bus, and that bus passes through a fixed chain:
+
+    voices -> DRIVE -> CONVERTER -> NAM MODEL -> ENGINE TONE -> LOWPASS -> LIMITER -> out
+
+The model therefore hears the whole kit at once. A busy pattern drives it
+harder than a single hit. Pad level, velocity, punch, decay and drive all
+change how hard the model is pushed. The model's output is then filtered,
+level-matched and limited.
+
+"Each pad has its own NAM settings" means each pad stores its own matrix
+destination, one amount per destination, stretch, formant, punch, pitch and
+decay. It does not mean each pad loads a different model. There is one model
+per plugin instance, saved with the project.
+
+The second thing to know: the factory default is not a neutral init. The
+matrix ships at 35 % into TIMESTRETCH, so a fresh instance plays samples about
+1.47x longer before you touch anything. See section 12.
+
+
+===============================================================================
+2. SIGNAL FLOW IN DETAIL
+===============================================================================
+
+Per voice, before the bus:
+
+    sample or synth voice
+      -> pitch (tuning + matrix pitch + pad tuning)
+      -> elastic stretch / warp pins (time-domain OLA)
+      -> formant tilt (resonant body tilt, not true formant preservation)
+      -> transient punch (fast/slow envelope difference)
+      -> amplitude ADSR (attack / decay / sustain / release per pad)
+      -> pad gain, pan, velocity curve
+      -> summed with all other active voices
+
+Bus, in this exact order:
+
+    1. DRIVE          asymmetric tanh, 0 to 24 dB, DC-blocked
+    2. CONVERTER      MPC60 12-bit u-law or MPC3000 16-bit linear + dither
+    3. NAM MODEL      one model, dual-mono (separate left and right chains)
+       or NATIVE       tanh fallback when no model is loaded
+    4. ENGINE TONE    MPC60 darker/denser or MPC3000 punchier/open
+    5. LOWPASS        2-pole TPT lowpass, cutoff + resonance
+    6. LIMITER        1 ms lookahead, -0.3 dBFS ceiling
+
+Consequences of this order:
+
+- The model hears the converter, not a clean signal. The 12-bit grit, the
+  companding and the DAC clock artefacts are part of its input. A high-gain
+  model will amplify that grit.
+- DRIVE is before the converter and before the model. It changes both the
+  amount of saturation and the level hitting the model.
+- PITCH, DECAY, PUNCH, FORMANT, TIMESTRETCH and the per-pad ADSR are per-voice,
+  so they change what the model receives on a per-hit basis.
+- ENGINE TONE is after the model, so the MPC60 / MPC3000 signature is never
+  erased by a model. MPC60 adds a darker, denser, more saturated top; MPC3000
+  keeps a cleaner top with more low-end weight.
+- CUTOFF and RESONANCE are after the model. They can make a bright model
+  darker, but they cannot remove aliasing the model itself generated.
+- The limiter is always last and always on. Hot models and high drive are
+  caught here rather than clipping the host.
+
+There is no dry/wet control. The model is 100 % wet (the internal mix constant
+is 1.0). BYPASS removes the model and restores the native saturator.
+
+
+===============================================================================
+3. ONE MODEL, MANY PADS
+===============================================================================
+
+What is global (one value for the whole instance):
+
+- The loaded .nam model and its output level matching.
+- DRIVE and CUTOFF routing, because they process the bus, not a voice.
+- The 15 host parameters, including matrix_dest and matrix_amount.
+- The matrix amount table when you are not in PAD EDIT.
+
+What is per pad (64 slots, one snapshot each):
+
+- Whether the pad uses its own memory at all (the M badge).
+- Its own matrix destination and a separate amount for each of the 7
+  destinations.
+- Base stretch, formant, punch, pitch, decay and ADSR used for its own routing.
+- Trim, reverse, warp pins, gain, pan, choke group, velocity curve, synth type.
+
+When a pad has memory, triggerVoice re-routes that pad's stored base values
+through the pad's own destination and amount. The global bus is untouched, so
+switching pads never changes what the other pads or the model input sound like.
+Because DRIVE and CUTOFF are bus stages, a pad's matrix routing to those two
+destinations still resolves on the bus; the pad cannot have a private drive or
+filter setting.
+
+The result is a kit where each pad can carry a different amount of stretch,
+pitch, punch, formant or decay into the same model. That is how one amp model
+can produce a tight kick, a smeared snare and a short hat at the same time.
+
+
+===============================================================================
+4. THE 15 PARAMETERS, ONE BY ONE
+===============================================================================
+
+For each control: range, default, where it sits, and what it does to the NAM
+stage specifically.
+
+---------------------------------------------------------------------------
+4.1 engine_mode
+---------------------------------------------------------------------------
+Range:    MPC 60 (12-bit / 40 kHz class) or MPC 3000 (16-bit / 44.1 kHz class)
+Default:  MPC 60
+Stage:    bus, before NAM
+
+MPC 60 mode uses 12-bit u-law companding, zero-order-hold sample reads and a
+variable DAC clock. MPC 3000 mode uses 16-bit linear quantization, TPDF dither,
+a delay-free 2x quantization kernel, a gentle 0.45 fs lowpass, and Hermite
+interpolation instead of zero-order hold.
+
+Sonic effect on NAM:
+
+- MPC 60: the model hears a grittier, more aliased signal with a fixed
+  sample-and-hold texture. Distortion models turn that into fuzz and spit;
+  clean models sound like an old sampler through an amp. Pitch-down playing
+  also reduces the effective bit depth (see 4.6), so low notes are dirtier.
+- MPC 3000: the model hears a cleaner, more "produced" signal. High-gain
+  models sound tighter and less fuzzy; clean models reveal more of their own
+  character. This is the mode to use when you want to judge a model rather
+  than the sampler.
+
+---------------------------------------------------------------------------
+4.2 master_clock (DAC Sample Rate)
+---------------------------------------------------------------------------
+Range:    8000 to 48000 Hz, step 250
+Default:  40000 Hz
+Stage:    bus / voice read clock, before NAM
+
+This is not just a label. The clock sets the hold interval of the zero-order
+hold and the playback rate of the voice. Lowering it slows the sample down
+(tape-speed style) and increases the stair-step density. The clock jitter
+control modulates the hold interval only, not the average pitch.
+
+Sonic effect on NAM:
+
+- Lower clock: darker, coarser, more alias images, and pitch falls. The model
+  hears fewer high frequencies and more folding products. Clean models get
+  lo-fi; distorted models get splattery.
+- Higher clock: closer to full bandwidth and normal pitch. The model hears a
+  more conventional signal.
+- Because the pitch drop is real, a low clock also shifts the model into a
+  different register, where its EQ and gain response may be very different.
+
+---------------------------------------------------------------------------
+4.3 drive
+---------------------------------------------------------------------------
+Range:    0 to 20 dB (matrix can push the effective value to 24 dB)
+Default:  6 dB
+Stage:    bus, before converter and NAM
+
+Gain into an asymmetric tanh with a fixed 2x midpoint evaluation and a DC
+blocker. The asymmetry adds even harmonics; the gain pushes both the converter
+and the model.
+
+Sonic effect on NAM:
+
+- This is the main input trim for the model. More drive means the model is hit
+  harder, so it compresses and saturates more. On amp captures this reads as
+  "more gain"; on clean captures it reads as "more color".
+- Because it is pre-converter, drive also changes how hard the 12-bit
+  quantizer and compander work. High drive + MPC 60 mode is the dirtiest path.
+- Very high drive can make a model muddy or fizz out. Pull drive back and use
+  the matrix or pad gain if you only want a little more push.
+- There is no separate NAM input trim. DRIVE is that trim.
+
+---------------------------------------------------------------------------
+4.4 compand (AD7548 Companding)
+---------------------------------------------------------------------------
+Range:    0 to 100 %
+Default:  55 %
+Stage:    converter (MPC 60 mode only), before NAM
+
+At 0 % the converter is plain linear 12-bit quantization. Above 0 % the signal
+is compressed with a u-law curve, quantized in the companded domain, then
+expanded. Higher values boost low-level detail before quantization, so quiet
+parts keep more resolution, at the cost of a denser, crunchier noise floor.
+
+Sonic effect on NAM:
+
+- Higher compand gives the model more low-level information: sustain, room,
+  finger noise, reverb tails. A high-gain model may turn that into more
+  compression and hiss.
+- Lower compand gives a cleaner, more linear input with a more obvious
+  quantization floor. The model sounds more "direct" and less dense.
+- In MPC 3000 mode this control has no effect.
+
+---------------------------------------------------------------------------
+4.5 dac_jitter
+---------------------------------------------------------------------------
+Range:    0 to 100 %
+Default:  12 %
+Stage:    DAC clock, before NAM
+
+Two slow LFOs plus lowpassed noise modulate the hold interval by up to +/-1 %
+at 100 %. The average pitch does not move. Depth is smoothed over 20 ms.
+
+Sonic effect on NAM:
+
+- Small amounts add shimmer and a slightly unstable pitch, like a worn clock.
+  The model hears a wobbling input, which can sound like chorus or tremolo.
+- Large amounts make sustained notes and tails unstable. High-gain models can
+  turn that instability into rough, breathing distortion.
+- Transient material (drums) is less affected than long decayed hits, because
+  the jitter has less time to accumulate.
+
+---------------------------------------------------------------------------
+4.6 tuning
+---------------------------------------------------------------------------
+Range:    -24 to +24 semitones, step 1
+Default:  0
+Stage:    per voice, before NAM
+
+Global pitch offset. It is added to the matrix pitch amount and then to each
+pad's own tuning. The final voice pitch is clamped to +/-36 semitones. Pitch
+shifting a sample also shifts its formants, because this is resampling, not
+spectral pitch shifting.
+
+Sonic effect on NAM:
+
+- Pitch changes the spectrum and the register hitting the model. A model that
+  sounds great at E2 may sound thin at E4, and vice versa.
+- In MPC 60 mode, negative pitch reduces the effective bit depth:
+  bits = bits * (1 + (pitch / 24) * 0.5), clamped to 4..12. So pitching down
+  makes the input dirtier as well as lower.
+- Extreme pitch plus high drive is the fastest way to make a model spit.
+
+---------------------------------------------------------------------------
+4.7 decay
+---------------------------------------------------------------------------
+Range:    50 to 2000 ms, step 1
+Default:  380 ms
+Stage:    per-voice ADSR decay, before NAM
+
+`decay` sets the ADSR decay time toward the sustain level. Each pad also has a
+decay multiplier (0.25 to 4); the final live decay is clamped to 20..8000 ms. A
+pad with memory stores its own `padDecayMs` and the rest of its ADSR.
+
+The full per-pad envelope:
+
+    attack   0..2000 ms, default 0.8 ms
+    decay    20..4000 ms, default follows the live decay until captured
+    sustain  0..100 %, default 100 % for sampled pads, 0 % for synth voices
+    release  1..4000 ms, default 5 ms
+
+A voice ends at the trim end, at the end of its release, on choke, steal or
+all-notes-off. It is not freed when the envelope crosses a level, so a long
+sample plays all the way to its trim end. A pad click is one-shot; MIDI
+note-off starts the release ramp. The ENV chip opens the ADSR editor on the
+waveform canvas.
+
+Sonic effect on NAM:
+
+- Short decay with low sustain: the model only hears the attack and early body.
+  Amp sag, compression and long tails never develop. Good for tight drums.
+- Long decay or high sustain: the model hears the hit for longer, so its
+  compression, sag, reverb-like tail and noise floor become audible. Good for
+  pads, booms and ambient hits.
+- On synth voices, decay also sets the virtual duration of the generated
+  voice, and that duration scales with stretch. A long decay plus high stretch
+  can feed the model for several seconds.
+- The release ramp is part of the voice envelope, so the model hears it too.
+  A long release can bloom into a model's compression; a short one keeps the
+  tail tight.
+
+---------------------------------------------------------------------------
+4.8 timestretch (Elastic Stretch)
+---------------------------------------------------------------------------
+Range:    25 to 300 %, step 1
+Default:  100 %
+Stage:    per voice, before NAM
+
+A two-grain triangular overlap-add stretcher. At exactly 100 % with no warp
+pins it is bypassed. Above and below 100 % the voice is read in grains with a
+12 ms hop; pitch is preserved. Warp pins add a source-to-output time map on
+top of the global ratio.
+
+Sonic effect on NAM:
+
+- Higher stretch: transients smear and the hit becomes longer. The model hears
+  overlapping grains and a softer attack, so high-gain models sound smoother
+  and less percussive. At extreme settings the grain modulation can be
+  amplified into flutter or roughness.
+- Lower stretch: the hit gets tighter and more transient-dense. The model
+  hears a sharper, shorter event, so punch and attack dominate.
+- Because the stretcher is before the model, the model processes the artefacts
+  too. A clean model exposes the grain texture; a dirty model hides it under
+  distortion.
+
+---------------------------------------------------------------------------
+4.9 formant
+---------------------------------------------------------------------------
+Range:    -12 to +12 semitones, step 1
+Default:  0
+Stage:    per voice, before NAM
+
+This is not formant preservation. It is a resonant body tilt: a band-pass
+around 900 Hz * 2^(semitones / 12), added back at up to +/-0.75 gain (times
+1.6 in the code). Positive values lean the peak up and emphasize it; negative
+values drop and hollow it out.
+
+Sonic effect on NAM:
+
+- Positive: more nasal, honky, mid-forward input. The model's midrange
+  distortion becomes more obvious; kicks can sound boxy.
+- Negative: thinner, hollow, scooped input. The model sounds more distant and
+  less compressed in the mids.
+- Because it is pre-model EQ, it changes which frequencies drive the model
+  hardest. It is a useful way to make one model fit different pads without
+  changing the model.
+
+---------------------------------------------------------------------------
+4.10 punch (Transient Punch)
+---------------------------------------------------------------------------
+Range:    0 to 100 %, step 1
+Default:  65 %
+Stage:    per voice, before NAM
+
+A transient shaper: a fast 1.5 ms envelope and a slow 60 ms envelope are
+compared, and the leading edge is boosted by up to about 3.2x (roughly +10 dB)
+on a very strong transient. A steady tone has fast == slow and is untouched.
+
+Sonic effect on NAM:
+
+- More punch: a sharper, louder attack hits the model. On amp models this
+  reads as pick attack or snare crack; on high-gain models it can add bite or
+  spit.
+- Less punch: a flatter, more body-forward hit. The model hears less leading
+  edge, so it sounds smoother and less aggressive.
+- Punch is before the model, so it changes how the model reacts, not just the
+  final level. It is especially audible on kicks, snares and perc.
+
+---------------------------------------------------------------------------
+4.11 matrix_dest and matrix_amount
+---------------------------------------------------------------------------
+Range:    dest 0..6 (choice), amount -100 to +100 %, step 0.1
+Default:  dest 0 (TIMESTRETCH), amount +35 %
+Stage:    routing layer; result is applied per voice or to the bus
+
+Only one destination is active at a time. Amount is bipolar and is applied to
+the base value of that destination. At 0 % the matrix is neutral for every
+destination. At +100 % the destination moves to its upper limit; at -100 % to
+its lower limit. The mapping is not a fixed delta: each destination moves
+proportionally from the current base to its own limit, so the full knob range
+is always useful.
+
+Destination map (base value -> value at +100 % / -100 %):
+
+  0 TIMESTRETCH   base ratio -> 3.00x / 0.25x   (logarithmic)
+  1 FORMANT       base semis -> +12 / -12 st    (linear)
+  2 PUNCH         base %     -> 100 / 0 %       (linear)
+  3 PITCH         base st    -> base + 12 / base - 12 st, clamped +/-36
+  4 CUTOFF        base Hz    -> 20000 / 100 Hz  (logarithmic)
+  5 DRIVE         base dB    -> 24 / 0 dB       (linear)
+  6 DECAY         base ms    -> 4000 / 20 ms    (logarithmic)
+
+Examples at the factory defaults:
+
+- Dest 0, amount 35 %: 100 % stretch base becomes about 147 %.
+- Dest 1, amount 35 %: 0 st formant becomes about +4.2 st.
+- Dest 3, amount 35 %: 0 st tuning becomes about +4.2 st.
+- Dest 5, amount 35 %: 6 dB drive becomes about 12.3 dB.
+- Dest 6, amount 35 %: 380 ms decay becomes about 866 ms.
+- Dest 4, amount 35 %: 14 kHz cutoff becomes about 15.9 kHz.
+- Dest 0, amount -50 %: 100 % stretch becomes about 50 %.
+- Dest 4, amount -100 %: cutoff goes to 100 Hz.
+
+Sonic effect on NAM depends on the destination:
+
+- TIMESTRETCH: changes how long and how smeared the model's input is.
+- FORMANT: changes the pre-model EQ tilt.
+- PUNCH: changes the attack hitting the model.
+- PITCH: changes the register and, in MPC 60 mode, the bit depth.
+- CUTOFF: post-model brightness and resonance; does not change model drive.
+- DRIVE: input gain into converter and model; the most direct "more gain".
+- DECAY: how long each hit feeds the model.
+
+Per-destination memory: each of the 7 destinations keeps the amount you last
+set. Switching destination restores that slot's amount. The table is saved in
+the project. Host automation of matrix_dest/matrix_amount still works and
+carries the live value; the memory only supplies the value restored when you
+switch.
+
+---------------------------------------------------------------------------
+4.12 filter_cutoff (Lowpass Cutoff)
+---------------------------------------------------------------------------
+Range:    1000 to 20000 Hz, step 1, 0.25 skew
+Default:  14000 Hz
+Stage:    bus, after NAM
+
+A 2-pole TPT lowpass with 20 ms smoothing. Cutoff is updated every 32 samples.
+
+Sonic effect on NAM:
+
+- This is the main post-model tone control. Lower it to tame a bright or
+  fizzy model, or to make a full-rig capture sit behind drums.
+- It cannot remove aliasing generated inside the model. If a model folds, the
+  folded energy is already in the audio; the filter only shapes it.
+- Very low cutoff plus high resonance can turn the filter into a pitched
+  resonance that rings with the model's harmonics.
+
+---------------------------------------------------------------------------
+4.13 resonance
+---------------------------------------------------------------------------
+Range:    0.5 to 10.0 Q, step 0.01
+Default:  2.5
+Stage:    bus, after NAM
+
+The Q of the post-model lowpass.
+
+Sonic effect on NAM:
+
+- Low Q: gentle, natural rolloff.
+- High Q: a peak at the cutoff. On drums this can sound like a resonant body
+  or a whistle; on sustained model tails it can ring.
+- High Q plus low cutoff is a creative effect, not a neutral setting. It can
+  make a dull model sing, or make a dirty model screech.
+
+---------------------------------------------------------------------------
+4.14 swing
+---------------------------------------------------------------------------
+Range:    50 to 75 %
+Default:  54 %
+Stage:    none
+
+Retained only because the 15 parameter IDs are frozen. The sequencer was
+removed in 1.2.0, so swing no longer affects playback. It has no sonic effect.
+
+---------------------------------------------------------------------------
+4.15 The limiter (not a parameter)
+---------------------------------------------------------------------------
+1 ms lookahead, instant attack with lookahead, 80 ms release, -0.3 dBFS
+ceiling. Always on, after the filter.
+
+Sonic effect on NAM:
+
+- Hot models, high drive and dense patterns are caught here. The limiter is
+  what keeps a 24 dB drive model from clipping the host.
+- Heavy limiting adds density and flattens transients. If a model feels
+  "squashed", check the gain-reduction meter; pull drive or pad gain back
+  before the limiter does the work.
+- Because the attack is instant and lookahead-based, it does not soften the
+  first transient the way a slow compressor would. It clamps the peak instead.
+
+---------------------------------------------------------------------------
+4.16 Automatic NAM output gain (not a parameter)
+---------------------------------------------------------------------------
+The plugin level-matches each model when it loads.
+
+- If the model has loudness metadata, gain = 10^((-18 - loudnessDb) / 20),
+  clamped to -24..+18 dB. The target is roughly -18 LUFS for the model's
+  reference signal.
+- If it has no metadata, the loader runs a 220 Hz sine at 0.25 amplitude
+  through the model for 16 blocks, measures RMS after warm-up, and sets
+  gain = 0.125 / rms, clamped to 0.003..4.0 (about -50..+12 dB).
+
+Sonic effect:
+
+- Switching models changes tone and feel more than volume. This is deliberate:
+  it makes A/B testing sane.
+- It is not a precise drum loudness matcher. A model calibrated on a sine can
+  still be louder or quieter on kicks and snares. Use pad gain and drive for
+  final balance.
+- The gain is applied after the model and before the filter, so it does not
+  change how hard the model is driven.
+
+
+===============================================================================
+5. PAD-LEVEL CONTROLS
+===============================================================================
+
+These are not host parameters. They live in the pad snapshot and save with the
+project.
+
+padTuning        -36..+36 st, added after global/matrix pitch.
+                 Always active; not part of the per-pad memory table.
+padDecay         0.25..4.0 multiplier on the effective decay.
+                 Always active; not part of the per-pad memory table.
+envAttackMs      0..2000 ms ADSR attack. Part of the per-pad memory.
+envSustain       0..100 % ADSR sustain. Sampled pads default to 100 %,
+                 factory voices to 0 %. Part of the per-pad memory.
+envReleaseMs     1..4000 ms ADSR release. Part of the per-pad memory.
+padDecayMs       20..4000 ms captured ADSR decay. Part of the per-pad memory.
+padGainDb        -30..+12 dB. Changes how hard the pad hits the bus and model.
+padPan           -1..+1. Because NAM is dual-mono, a hard-panned pad is
+                 processed independently on one side.
+chokeGroup       0 none, 1 hats, 2 user. Choking cuts voices before the bus.
+velocityCurve    0 linear .. 1 strongly exponential. Changes both level and
+                 the model drive on each hit.
+reverse          Plays the trimmed slice backwards. Reverse transients hit
+                 the model differently; tails can become swells.
+trimStart/End    Selects the audible slice. Short trims make tighter hits.
+warp pins        Up to 8 source->output time points. They warp when a part of
+                 the sample plays, not its pitch. More pins = more smearing.
+synthType        0 kick, 1 snare, 2 hat, 3 perc. Used when the pad has no
+                 sample. Factory voices are warpable in 1.3.1.
+
+Pad gain and velocity are important for NAM because they set input level.
+A quiet pad does not drive the model the same way a loud one does. This is a
+feature: velocity changes timbre through the model, not just volume.
+
+
+===============================================================================
+6. THE NAM PAGE AND ITS CONTROLS
+===============================================================================
+
+NAM chip (the old SEQ chip)
+- Left-click: open or close the NAM Matrix page on the waveform canvas.
+- Right-click: toggle PAD EDIT. The page header shows PAD EDIT in pink.
+- The chip label is NAM; the underlying layout ID is unchanged, so the design
+  contract is intact.
+
+The page
+- Seven vertical bipolar slots: STR FRM PCH PIT CUT DRV DEC.
+- Click a slot to select that destination. The DESTINATION flip and AMOUNT
+  knob follow it, and the slot's remembered amount is restored.
+- Drag up or down inside the page to set the selected slot's amount from
+  -100 % to +100 %. The bar grows from the center.
+- The page is a view, not a second parameter set. It edits the same
+  matrix_dest/matrix_amount parameters, plus the per-destination memory.
+- In PAD EDIT, the page edits the selected pad's own destination and amount
+  table instead of the global table.
+
+LOAD .NAM
+- Opens the file chooser. A dropped .nam file is copied into
+  Documents\SECTOR3060\Models and loaded from there, so the project keeps working
+  if the original download is moved.
+- The loader accepts .nam and linear .wav models. Standard NAM architectures
+  are WaveNet, A2, LSTM, ConvNet, Slimmable and Sequential.
+- Files with a non-standard architecture are rejected with an explanation. A
+  file with a simple "weights" array can fall back to a linear FIR model.
+
+BYPASS
+- Clears the model and returns to the native saturator.
+- The badge reads NAM: BYPASSED - NATIVE DSP.
+- The matrix, pad memory and all other settings stay as they are.
+
+Badge
+- NAM: NO MODEL - NATIVE DSP
+- NAM: <MODEL> - LOADING
+- NAM: <MODEL> - LOADED
+- NAM: <MODEL> - LOAD FAILED (hover for the reason)
+- NAM: BYPASSED - NATIVE DSP
+
+The native fallback is a gentle symmetric tanh:
+out = tanh(x * 1.05) / tanh(1.05). It adds soft saturation and no EQ, no
+latency and no level matching. It is honest about not being a neural model.
+
+
+===============================================================================
+7. PER-PAD NAM MEMORY
+===============================================================================
+
+A pad with memory stores:
+
+- its own matrix destination (0..6),
+- one amount for each of the 7 destinations,
+- base stretch ratio,
+- base formant,
+- base punch,
+- base pitch,
+- base decay,
+- attack, sustain and release.
+
+Gestures:
+
+- Alt-click a pad: capture the current global rig into that pad.
+- Shift-right-click a pad: clear its memory.
+- A pad with memory shows an M badge.
+- Right-click the NAM chip: PAD EDIT on/off.
+- In PAD EDIT, click a pad to choose which pad the knobs edit.
+
+What memory does at trigger time:
+
+- The pad's stored base values replace the global base values for that voice.
+- The pad's destination and amount are re-routed from those base values.
+- Because base values and routed values are separate, changing destination
+  never compounds. Switching from +50 % stretch to +50 % pitch does not leave
+  the stretch applied.
+- DRIVE and CUTOFF remain bus-global. A pad cannot have a private drive or
+  filter, because those stages process the summed bus.
+
+Musical use:
+
+- Pad 1 (kick): dest PITCH, amount -20, short decay, no stretch.
+- Pad 2 (snare): dest PUNCH, amount +40, medium decay.
+- Pad 3 (hat): dest DECAY, amount -60, very short.
+- Pad 4 (perc): dest TIMESTRETCH, amount +60, long decay.
+All four feed the same model. The model hears a kit with different envelopes
+and timbres, not four different amps.
+
+
+===============================================================================
+8. DIFFERENT NAM MODELS: ARCHITECTURE FAMILIES
+===============================================================================
+
+The architecture is only half the sound. The training capture decides the
+tone. A WaveNet trained on a fuzz is a fuzz; an LSTM trained on a clean amp is
+clean. The notes below are tendencies, not rules.
+
+WaveNet (including standard and A2)
+- Dilated convolutional stack with a real receptive field.
+- Captures amp EQ, touch response and a short-to-medium tail.
+- Sound: detailed, amp-like, responsive to input level and attack.
+- CPU: moderate to high, scales with channels and layers. A2 is usually the
+  better quality/CPU tradeoff.
+- In this plugin: the default choice for drums. Reacts strongly to punch,
+  drive and decay.
+
+LSTM
+- Recurrent network with long memory.
+- Captures sag, compression and long tails; can sound smoother and more
+  "glued" than WaveNet.
+- Sound: softer transients, breathing sustain, sometimes a vocal/compressed
+  quality.
+- CPU: sequential per sample; can be efficient for small models but scales
+  with size. Long decays expose its memory.
+- In this plugin: good on pads, booms and sustained hits; can soften a kick
+  that needs click.
+
+ConvNet
+- Shallow convolutional model with a short memory.
+- Sound: tighter, more pedal- or filter-like, less room and ambience.
+- CPU: usually the lowest of the neural families.
+- In this plugin: good for tight drums and percussive material because it does
+  not smear transients.
+
+Slimmable
+- WaveNet-family model with adjustable width.
+- Sound: close to WaveNet at a smaller size.
+- CPU: lower than a full WaveNet at the same quality target.
+- In this plugin: a practical choice when you want WaveNet character with more
+  voice headroom.
+
+Sequential
+- Two or more submodels in series (for example boost -> amp).
+- Sound: more cumulative gain and coloration, sometimes noisier.
+- CPU: highest, because every stage runs.
+- In this plugin: can be great on a bus, but watch the limiter and the noise
+  floor; pull drive back.
+
+Linear / FIR (compat fallback and .wav models)
+- Static filter or impulse response, no nonlinearity.
+- Sound: cab-sim or EQ-like, flat and two-dimensional compared with a neural
+  model.
+- CPU: very low.
+- Normalized so the largest frequency response is unity: it can never boost.
+- In this plugin: useful as a fixed tone box, not as an amp.
+
+Rejected files
+- A .nam with an unknown architecture, or a non-standard head layout, fails
+  with a readable error. The plugin does not pretend to load it.
+- A file with a "weights" array can fall back to a linear FIR model, which is
+  labelled Compat (linear FIR) in the UI.
+
+
+===============================================================================
+9. DIFFERENT CAPTURES: HOW THEY BEHAVE ON DRUMS
+===============================================================================
+
+NAM was built for guitar. Drums hit it differently: more peak, more low end,
+more transient, less sustain. These notes describe what usually happens.
+
+Clean / edge-of-breakup amp
+- Preserves transient shape and kit dynamics.
+- Use drive 0..6 dB, matrix amount low, cutoff 16..20 kHz.
+- Good for: bus glue, soulful breaks, anything where the sample should stay
+  recognizable.
+
+High-gain / modern amp
+- Compresses and saturates the kit; kick becomes click plus boom, snare gets
+  dense.
+- Lower drive (0..3 dB), shorten decay, use punch sparingly.
+- The 12-bit converter is very audible here. MPC 3000 mode cleans it up.
+- Good for: industrial, heavy electronic drums, distorted bus.
+
+Fuzz / doom
+- Gated, sputtery, sensitive to decay and input level.
+- Great on snares and perc; can choke a kick into a click.
+- Use short decay, low punch, and ride pad gain.
+- Good for: broken, lo-fi, aggressive textures.
+
+Boost / overdrive pedal
+- Mid hump, tighter lows, moderate gain.
+- Often ConvNet and low CPU.
+- Good for: making a soft kit cut without full amp distortion.
+
+Full rig with cab and mic
+- Band-limited and often dark. The post lowpass at 14 kHz may be redundant.
+- Open cutoff to 18..20 kHz to avoid a double-dark sound.
+- Good for: guitar-like drums, lo-fi hip-hop, filtered breaks.
+
+Bass amp
+- Fat lows and low-mid weight. On kick it can be huge.
+- The limiter will catch the peaks; watch gain reduction.
+- Good for: 808-style booms, sub-heavy kicks.
+
+Acoustic / room capture
+- Adds body and ambience; LSTM tails can be long.
+- Long decay and high stretch expose the room.
+- Good for: pads, rim clicks, atmospheric percussion.
+
+Preamp / DI
+- Subtle color, little distortion on its own.
+- Use drive to push it into saturation.
+- Good for: a "recorded through something" flavor without obvious amp.
+
+
+===============================================================================
+10. LEVEL, GAIN STAGING AND A/B
+===============================================================================
+
+The plugin normalizes model output, but it cannot normalize how hard you hit
+the model. Input level is the largest variable.
+
+A useful neutral audition setup:
+
+- engine_mode: MPC 3000 (cleaner input)
+- master_clock: 44100 or 48000
+- drive: 0 dB
+- compand: 0 %
+- dac_jitter: 0 %
+- filter_cutoff: 20000 Hz
+- resonance: 0.7
+- matrix_amount: 0 %
+- punch: 0 %
+- formant: 0 st
+- tuning: 0 st
+- timestretch: 100 %
+- decay: long enough to hear the model (800..2000 ms)
+
+Then add color one control at a time. This is the fastest way to hear what a
+model actually does before the MPC 60 chain flatters or hides it.
+
+A/B tips:
+
+- Keep the same MIDI pattern and the same pad levels when comparing models.
+- Match perceived loudness by ear, not by the gain number; the automatic
+  match is approximate on drums.
+- Bypass the model to hear the native tanh, then switch back. The difference
+  is the model, not the converter or filter.
+- If a model sounds dull, open cutoff before adding drive.
+- If a model sounds fizzy, lower drive or use MPC 3000 mode before lowering
+  cutoff; the fizz may be input aliasing, not model brightness.
+- If the limiter is working hard, pull drive or pad gain. The limiter is not a
+  tone control.
+
+
+===============================================================================
+11. LATENCY, CPU AND RELIABILITY
+===============================================================================
+
+Latency
+- The reported latency is the limiter lookahead (about 1 ms) plus the NAM
+  chain latency.
+- When the host rate equals the model rate (for example 48 kHz model in a
+  48 kHz host), the sample-rate converters bypass and the chain adds zero
+  conversion latency. The smoke test with wavenet.nam reports latency 0 at
+  48 kHz.
+- When the rates differ, windowed-sinc converters add a small latency, which
+  is reported to the host and compensated. Changing models or rates can change
+  latency; the host is re-notified.
+
+CPU
+- Two mono chains run, one per channel, so a model costs roughly twice a mono
+  instance.
+- WaveNet/A2 and Sequential are the heaviest; ConvNet and Linear are the
+  lightest.
+- There is no oversampling in 1.3.1: the chain supports it, but the plugin
+  loads models at 1x. This keeps CPU down and avoids shifting the model's
+  time constants.
+
+Loading
+- Models load on a background thread. The previous model keeps playing until
+  the new one is ready.
+- Old chains are retired for 10 seconds so an audio block that already holds a
+  pointer cannot use freed memory.
+- If a load fails, the plugin retires the current model and falls back to the
+  native saturator, with the error in the badge tooltip.
+- If the right-hand chain cannot be created, both channels use the left chain.
+  This is a rare fallback; normal loads create two independent chains.
+
+State
+- The model name and absolute path are stored in plugin state. On restore, the
+  file is loaded from that path.
+- If the file is missing, the native path stays in place and the error is
+  reported.
+- Dropped models are copied to Documents\SECTOR3060\Models first, so projects
+  survive moving the original download.
+
+Stereo
+- NAM runs dual-mono: left and right each get their own chain. A mono model is
+  applied independently per channel.
+- This preserves the stereo image but does not link the nonlinearity across
+  channels. A very level-sensitive model can shift the image slightly on wide
+  material.
+- Centered hits are identical on both sides. Hard-panned hits are processed
+  independently.
+
+
+===============================================================================
+12. THE FACTORY DEFAULT PATCH
+===============================================================================
+
+Fresh instance, no project state:
+
+- engine_mode: MPC 60 (12-bit, u-law)
+- master_clock: 40000 Hz
+- drive: 6 dB
+- compand: 55 %
+- dac_jitter: 12 %
+- filter_cutoff: 14000 Hz
+- resonance: 2.5
+- swing: 54 % (dormant)
+- tuning: 0 st
+- decay: 380 ms
+- timestretch: 100 %
+- formant: 0 st
+- punch: 65 %
+- matrix_dest: 0 (TIMESTRETCH)
+- matrix_amount: +35 %
+
+Because the matrix is active at +35 % into TIMESTRETCH, the default stretch
+ratio is about 1.47x. The stretcher maps a one-second sample to about 1.47
+seconds; the decay envelope may end the sound sooner. Factory synth voices
+also last about 1.47x longer, because their virtual duration scales with
+stretch. This is the intended "SECTOR 3060 sound", not a neutral init.
+
+To remove the default stretch without losing the MPC 60 character:
+
+- Set matrix_amount to 0 %. The matrix becomes neutral for every destination.
+- Or change matrix_dest to a destination you want at 35 % (for example PUNCH).
+- Keep engine_mode, clock, compand and jitter where they are.
+
+To make a clean, modern init:
+
+- engine_mode: MPC 3000
+- master_clock: 48000 Hz
+- drive: 0 dB
+- compand: 0 %
+- dac_jitter: 0 %
+- filter_cutoff: 20000 Hz
+- resonance: 0.7
+- matrix_amount: 0 %
+- punch: 0 %
+- decay: 2000 ms
+- timestretch: 100 %
+- formant: 0 st
+- tuning: 0 st
+
+
+===============================================================================
+13. RECIPES
+===============================================================================
+
+1. MPC 60 classic kit
+   engine MPC 60, clock 40 kHz, drive 6 dB, compand 55 %, jitter 12 %,
+   cutoff 14 kHz, Q 2.5, matrix amount 0 %, punch 65 %, decay 380 ms.
+   Result: gritty, punchy, obviously sampled, no extra stretch.
+
+2. Modern clean kit
+   engine MPC 3000, clock 48 kHz, drive 0 dB, compand 0 %, jitter 0 %,
+   cutoff 20 kHz, Q 0.7, matrix amount 0 %, punch 20 %, decay 800 ms.
+   Result: the model and the samples, without sampler color.
+
+3. Stretched ambient hit
+   matrix dest TIMESTRETCH, amount +100 % (300 %), decay 1500 ms,
+   formant -3 st, cutoff 16 kHz, Q 1.0, punch 10 %,
+   model: LSTM or room capture.
+   Result: long, smeared, breathing tail.
+
+4. Tight distorted drum bus
+   engine MPC 3000, drive 12 dB, matrix dest DRIVE amount +40 %,
+   cutoff 8 kHz, Q 1.2, punch 70 %, decay 180 ms,
+   model: high-gain amp or boost.
+   Result: dense, glued, aggressive; watch the limiter.
+
+5. Lo-fi broken snare
+   engine MPC 60, clock 24 kHz, compand 80 %, jitter 30 %,
+   matrix dest PUNCH amount +30 %, decay 300 ms,
+   model: fuzz or ConvNet.
+   Result: spitting, unstable, trashy.
+
+6. Sub boom
+   matrix dest PITCH amount -30 %, decay 2000 ms,
+   cutoff 5 kHz, Q 0.7, drive 3 dB,
+   model: bass amp or clean DI.
+   Result: low, long, heavy; the limiter will work.
+
+7. Per-pad kit through one model
+   Capture the global rig with Alt-click on each pad, then set:
+   kick: PITCH -20 %, decay 250 ms
+   snare: PUNCH +40 %, formant +2 st
+   hat: DECAY -60 %, punch 0 %
+   perc: TIMESTRETCH +50 %, decay 900 ms
+   Result: one model, four behaviors, no per-pad model loading.
+
+
+===============================================================================
+14. CAVEATS AND LIMITS
+===============================================================================
+
+- One model per instance. Per-pad settings shape the input; they do not load
+  separate models.
+- No dry/wet. The model is fully wet. Use BYPASS to compare.
+- No NAM input trim and no NAM output trim. DRIVE is the input trim; pad gain
+  and automatic loudness matching handle output.
+- Level matching is approximate on drums, especially for models without
+  loudness metadata.
+- No oversampling in 1.3.1. High-gain models can alias, particularly with the
+  MPC 60 converter in front.
+- The converter is before the model. You cannot get a clean model input while
+  keeping the 12-bit sound, because the model hears the 12-bit sound.
+- The post filter cannot remove aliasing generated inside the model.
+- Time-domain OLA stretch is not a phase vocoder. Extreme stretch and extreme
+  warp pins produce granular artefacts by design.
+- Formant is a resonant body tilt, not spectral-envelope preservation.
+- Punch is a transient shaper; it is subtle on sounds with no sharp attack.
+- The limiter is always on and can mask drive changes when it is working hard.
+- Swing is dormant.
+- The installer is unsigned, but that has no effect on sonics.
+
+
+===============================================================================
+15. QUICK REFERENCE
+===============================================================================
+
+Control            Range / default        Stage        Main NAM effect
+-----------------  ---------------------  -----------  ------------------------
+engine_mode        MPC60 / MPC3000        pre          input grit and aliasing
+master_clock       8k..48k / 40k          pre          pitch, darkness, alias
+drive              0..20 dB / 6 dB        pre          model input gain
+compand            0..100 % / 55 %        pre (MPC60)  low-level density
+dac_jitter         0..100 % / 12 %        pre          pitch instability
+tuning             -24..+24 / 0 st        voice        register, bit depth
+decay              50..2000 / 380 ms      voice        how long the model hears
+timestretch        25..300 % / 100 %      voice        smear and duration
+formant            -12..+12 / 0 st        voice        pre-model EQ tilt
+punch              0..100 % / 65 %        voice        attack into the model
+matrix_dest        0..6 / 0               routing      which parameter moves
+matrix_amount      -100..+100 / +35 %     routing      how far it moves
+filter_cutoff      1k..20k / 14k Hz       post         model brightness
+resonance          0.5..10 / 2.5 Q        post         filter ring
+swing              50..75 / 54 %          none         no effect (dormant)
+limiter            always on              post         peak control, density
+NAM output gain    automatic              post         model loudness match
+
+
+===============================================================================
+16. FILE AND MODEL LOCATIONS
+===============================================================================
+
+Models:    Documents\SECTOR3060\Models
+Samples:   Documents\SECTOR3060\Samples
+State:     saved by the host with the project; model path is absolute
+Manual:    Documentation\USER_MANUAL.md
+This file: Documentation\NAM-SONICS.txt
+
+End of file.

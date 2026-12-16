@@ -1,0 +1,921 @@
+{
+  "version": 3,
+  "name": "MPC3060",
+  "layout": {
+    "mode": "scalable",
+    "plate": {
+      "cols": 80,
+      "rows": 44
+    },
+    "aspect_lock": true,
+    "scale_range": [
+      0.6,
+      1.75
+    ],
+    "edge_policy": "letterbox",
+    "letterbox_fill": "--background",
+    "resize_handle": "corner-gripper",
+    "presets": [
+      0.75,
+      1.0,
+      1.5
+    ],
+    "breakpoints": []
+  },
+  "tokens": {
+    "--background": "#050608",
+    "--plate": "#B9BDC2",
+    "--plate-2": "#A9ADB3",
+    "--surface": "#14161A",
+    "--inset": "#05070A",
+    "--rule": "#7C8187",
+    "--rule-2": "#8E9399",
+    "--ink": "#1B1D21",
+    "--ink-2": "#4C5157",
+    "--accent": "#FFB23E",
+    "--accent-2": "#FF4D5E",
+    "--lcd": "#7FD36A",
+    "--lcd-ink": "#08140A",
+    "--pink": "#FF3DB8",
+    "--cyan": "#2BE4FF",
+    "--grip-ink": "#5A5F66",
+    "--font-ui": "'Roboto Mono', ui-monospace, monospace",
+    "--blue": "#3D7BFF"
+  },
+  "sections": [
+    {
+      "id": "header",
+      "title": "MPC 3060 XL",
+      "cell": {
+        "x": 0.75,
+        "y": 0.75,
+        "w": 20,
+        "h": 14
+      }
+    },
+    {
+      "id": "wave",
+      "title": "NAM SCREEN · ELASTIC WARP EDITOR",
+      "cell": {
+        "x": 21.25,
+        "y": 0.75,
+        "w": 41.75,
+        "h": 14
+      }
+    },
+    {
+      "id": "converter",
+      "title": "DAC CLOCK · LEVEL",
+      "cell": {
+        "x": 63.5,
+        "y": 0.75,
+        "w": 15.75,
+        "h": 14
+      }
+    },
+    {
+      "id": "elastic",
+      "title": "PITCH · ENVELOPE · ELASTIC · CONVERTER · FILTER",
+      "cell": {
+        "x": 0.75,
+        "y": 15.25,
+        "w": 78.5,
+        "h": 6.5
+      }
+    },
+    {
+      "id": "pool",
+      "title": "SAMPLE POOL · CONVERTER · NAM",
+      "cell": {
+        "x": 0.75,
+        "y": 22.25,
+        "w": 28.25,
+        "h": 21
+      }
+    },
+    {
+      "id": "pads",
+      "title": "16 PADS · 4 BANKS",
+      "cell": {
+        "x": 29.5,
+        "y": 22.25,
+        "w": 21,
+        "h": 21
+      }
+    },
+    {
+      "id": "matrix",
+      "title": "NAM MATRIX · ENGINE",
+      "cell": {
+        "x": 51.25,
+        "y": 22.25,
+        "w": 28,
+        "h": 21
+      }
+    }
+  ],
+  "canvases": [
+    {
+      "id": "waveform",
+      "kind": "waveform",
+      "label": "WAVEFORM",
+      "cell": {
+        "x": 22,
+        "y": 4.5,
+        "w": 40.25,
+        "h": 6.5
+      }
+    },
+    {
+      "id": "meter-master",
+      "kind": "level-meter",
+      "label": "MASTER",
+      "cell": {
+        "x": 68.25,
+        "y": 1.75,
+        "w": 10.25,
+        "h": 12.5
+      }
+    }
+  ],
+  "controls": [
+    {
+      "id": "brand",
+      "component": "label",
+      "label": "MPC 3060",
+      "cell": {
+        "x": 1.5,
+        "y": 1.5,
+        "w": 12.5,
+        "h": 2.5
+      }
+    },
+    {
+      "id": "brand-xl",
+      "component": "label",
+      "label": "XL",
+      "cell": {
+        "x": 14.25,
+        "y": 1.5,
+        "w": 5.75,
+        "h": 2.5
+      }
+    },
+    {
+      "id": "brand-sub",
+      "component": "label",
+      "label": "HYBRID DRUM SAMPLER · 12-BIT NON-LINEAR · NAM",
+      "cell": {
+        "x": 1.5,
+        "y": 4,
+        "w": 18.5,
+        "h": 1
+      }
+    },
+    {
+      "id": "lcd-pad",
+      "component": "screen",
+      "value": "PAD 01 · KICK 1",
+      "cell": {
+        "x": 1.5,
+        "y": 5.5,
+        "w": 18.5,
+        "h": 4.75
+      }
+    },
+    {
+      "id": "lcd-engine",
+      "component": "screen",
+      "value": "12-BIT · 40.0 kHz",
+      "cell": {
+        "x": 1.5,
+        "y": 10.75,
+        "w": 18.5,
+        "h": 1.75
+      }
+    },
+    {
+      "id": "lcd-bank",
+      "component": "screen",
+      "value": "BANK A · 0 SAMPLES",
+      "cell": {
+        "x": 1.5,
+        "y": 12.75,
+        "w": 18.5,
+        "h": 1.75
+      }
+    },
+    {
+      "id": "flow",
+      "component": "label",
+      "label": "",
+      "cell": {
+        "x": 22,
+        "y": 1.75,
+        "w": 40.25,
+        "h": 2.5
+      }
+    },
+    {
+      "id": "wave-hint",
+      "component": "label",
+      "label": "CLICK = PIN · DRAG = STRETCH",
+      "cell": {
+        "x": 22,
+        "y": 11.5,
+        "w": 20,
+        "h": 1
+      }
+    },
+    {
+      "id": "trim-chip",
+      "component": "chip",
+      "label": "TRIM",
+      "cell": {
+        "x": 45.75,
+        "y": 11.25,
+        "w": 5,
+        "h": 1.5
+      }
+    },
+    {
+      "id": "warp-chip",
+      "component": "chip",
+      "label": "WARP",
+      "cell": {
+        "x": 51,
+        "y": 11.25,
+        "w": 5,
+        "h": 1.5
+      }
+    },
+    {
+      "id": "env-chip",
+      "component": "chip",
+      "label": "ENV",
+      "cell": {
+        "x": 56.25,
+        "y": 11.25,
+        "w": 5.75,
+        "h": 1.5
+      }
+    },
+    {
+      "id": "wave-info",
+      "component": "screen",
+      "value": "TRIM 0–100% · PINS 0",
+      "cell": {
+        "x": 22,
+        "y": 13,
+        "w": 23.5,
+        "h": 1.5
+      }
+    },
+    {
+      "id": "del-pin",
+      "component": "chip",
+      "label": "DEL",
+      "cell": {
+        "x": 46,
+        "y": 13,
+        "w": 6.5,
+        "h": 1.5
+      }
+    },
+    {
+      "id": "load-wave",
+      "component": "chip",
+      "label": "LOAD",
+      "cell": {
+        "x": 53,
+        "y": 13,
+        "w": 9,
+        "h": 1.5
+      }
+    },
+    {
+      "id": "master_clock",
+      "param": "master_clock",
+      "component": "fader",
+      "label": "DAC CLOCK",
+      "cell": {
+        "x": 64.25,
+        "y": 1.75,
+        "w": 3,
+        "h": 11.25
+      }
+    },
+    {
+      "id": "clock-num",
+      "component": "label",
+      "label": "40.0 kHz",
+      "cell": {
+        "x": 63.75,
+        "y": 13.25,
+        "w": 4,
+        "h": 1
+      }
+    },
+    {
+      "id": "tuning",
+      "param": "tuning",
+      "component": "knob",
+      "label": "TUNE",
+      "cell": {
+        "x": 2.25,
+        "y": 15.75,
+        "w": 5.75,
+        "h": 5.75
+      }
+    },
+    {
+      "id": "decay",
+      "param": "decay",
+      "component": "knob",
+      "label": "DECAY",
+      "cell": {
+        "x": 9.25,
+        "y": 15.75,
+        "w": 5.75,
+        "h": 5.75
+      }
+    },
+    {
+      "id": "timestretch",
+      "param": "timestretch",
+      "component": "knob",
+      "label": "STRETCH",
+      "cell": {
+        "x": 16.25,
+        "y": 15.75,
+        "w": 5.75,
+        "h": 5.75
+      }
+    },
+    {
+      "id": "formant",
+      "param": "formant",
+      "component": "knob",
+      "label": "FORMANT",
+      "cell": {
+        "x": 23.25,
+        "y": 15.75,
+        "w": 5.75,
+        "h": 5.75
+      }
+    },
+    {
+      "id": "punch",
+      "param": "punch",
+      "component": "knob",
+      "label": "PUNCH",
+      "cell": {
+        "x": 30.25,
+        "y": 15.75,
+        "w": 5.75,
+        "h": 5.75
+      }
+    },
+    {
+      "id": "swing",
+      "param": "swing",
+      "component": "knob",
+      "label": "SWING",
+      "cell": {
+        "x": 37.25,
+        "y": 15.75,
+        "w": 5.75,
+        "h": 5.75
+      }
+    },
+    {
+      "id": "drive",
+      "param": "drive",
+      "component": "knob",
+      "label": "DRIVE",
+      "cell": {
+        "x": 44.25,
+        "y": 15.75,
+        "w": 5.75,
+        "h": 5.75
+      }
+    },
+    {
+      "id": "compand",
+      "param": "compand",
+      "component": "knob",
+      "label": "COMPAND",
+      "cell": {
+        "x": 51.25,
+        "y": 15.75,
+        "w": 5.75,
+        "h": 5.75
+      }
+    },
+    {
+      "id": "dac_jitter",
+      "param": "dac_jitter",
+      "component": "knob",
+      "label": "JITTER",
+      "cell": {
+        "x": 58.25,
+        "y": 15.75,
+        "w": 5.75,
+        "h": 5.75
+      }
+    },
+    {
+      "id": "filter_cutoff",
+      "param": "filter_cutoff",
+      "component": "knob",
+      "label": "CUTOFF",
+      "cell": {
+        "x": 65.25,
+        "y": 15.75,
+        "w": 5.75,
+        "h": 5.75
+      }
+    },
+    {
+      "id": "resonance",
+      "param": "resonance",
+      "component": "knob",
+      "label": "RESO",
+      "cell": {
+        "x": 72.25,
+        "y": 15.75,
+        "w": 5.75,
+        "h": 5.75
+      }
+    },
+    {
+      "id": "pool-status",
+      "component": "screen",
+      "value": "NO SAMPLES — DRAG FILES",
+      "cell": {
+        "x": 1.5,
+        "y": 23.5,
+        "w": 26.75,
+        "h": 1.75
+      }
+    },
+    {
+      "id": "pool-load",
+      "component": "chip",
+      "label": "LOAD",
+      "cell": {
+        "x": 1.5,
+        "y": 25.5,
+        "w": 13,
+        "h": 1.75
+      }
+    },
+    {
+      "id": "pool-clear",
+      "component": "chip",
+      "label": "CLEAR",
+      "cell": {
+        "x": 15.25,
+        "y": 25.5,
+        "w": 13,
+        "h": 1.75
+      }
+    },
+    {
+      "id": "pool-count",
+      "component": "label",
+      "label": "0 / 16 PADS LOADED · .WAV .AIFF .FLAC .MP3",
+      "cell": {
+        "x": 1.5,
+        "y": 27.5,
+        "w": 26.75,
+        "h": 1.25
+      }
+    },
+    {
+      "id": "conv-mode",
+      "component": "screen",
+      "value": "µ-LAW",
+      "cell": {
+        "x": 1.5,
+        "y": 29.5,
+        "w": 8,
+        "h": 1.75
+      }
+    },
+    {
+      "id": "conv-hint",
+      "component": "screen",
+      "value": "2-POLE LPF · Q 0.5–10",
+      "cell": {
+        "x": 9.75,
+        "y": 29.5,
+        "w": 18.5,
+        "h": 1.75
+      }
+    },
+    {
+      "id": "nam-status",
+      "component": "label",
+      "label": "NAM: NO MODEL — NATIVE DSP",
+      "cell": {
+        "x": 1.5,
+        "y": 31.75,
+        "w": 26.75,
+        "h": 1.25
+      }
+    },
+    {
+      "id": "nam-load",
+      "component": "chip",
+      "label": "LOAD .NAM",
+      "cell": {
+        "x": 1.5,
+        "y": 33.5,
+        "w": 13,
+        "h": 2
+      }
+    },
+    {
+      "id": "nam-bypass",
+      "component": "chip",
+      "label": "BYPASS",
+      "cell": {
+        "x": 15.25,
+        "y": 33.5,
+        "w": 13,
+        "h": 2
+      }
+    },
+    {
+      "id": "seq-chip",
+      "component": "chip",
+      "label": "NAM MATRIX PAGE",
+      "cell": {
+        "x": 1.5,
+        "y": 36,
+        "w": 26.75,
+        "h": 2.25
+      }
+    },
+    {
+      "id": "hint-1",
+      "component": "label",
+      "label": "ALT-CLICK PAD = CAPTURE · SHIFT-RIGHT = CLEAR",
+      "cell": {
+        "x": 1.5,
+        "y": 39,
+        "w": 26.75,
+        "h": 1
+      }
+    },
+    {
+      "id": "hint-2",
+      "component": "label",
+      "label": "DROP AUDIO ON A PAD · RIGHT-CLICK = CLEAR PAD",
+      "cell": {
+        "x": 1.5,
+        "y": 40.5,
+        "w": 26.75,
+        "h": 1
+      }
+    },
+    {
+      "id": "hint-3",
+      "component": "label",
+      "label": "MIDI 36–51 = PADS 1–16 OF THE ACTIVE BANK",
+      "cell": {
+        "x": 1.5,
+        "y": 42,
+        "w": 26.75,
+        "h": 1
+      }
+    },
+    {
+      "id": "bank-a",
+      "component": "chip",
+      "label": "BANK A",
+      "cell": {
+        "x": 30.25,
+        "y": 23.25,
+        "w": 4.5,
+        "h": 1.5
+      }
+    },
+    {
+      "id": "bank-b",
+      "component": "chip",
+      "label": "BANK B",
+      "cell": {
+        "x": 35.25,
+        "y": 23.25,
+        "w": 4.5,
+        "h": 1.5
+      }
+    },
+    {
+      "id": "bank-c",
+      "component": "chip",
+      "label": "BANK C",
+      "cell": {
+        "x": 40.25,
+        "y": 23.25,
+        "w": 4.5,
+        "h": 1.5
+      }
+    },
+    {
+      "id": "bank-d",
+      "component": "chip",
+      "label": "BANK D",
+      "cell": {
+        "x": 45.25,
+        "y": 23.25,
+        "w": 4.5,
+        "h": 1.5
+      }
+    },
+    {
+      "id": "pad-13",
+      "component": "custom",
+      "kind": "pad",
+      "label": "13 LOW TOM",
+      "value": "1",
+      "cell": {
+        "x": 30.25,
+        "y": 25.25,
+        "w": 4.5,
+        "h": 4
+      }
+    },
+    {
+      "id": "pad-14",
+      "component": "custom",
+      "kind": "pad",
+      "label": "14 MID TOM",
+      "value": "2",
+      "cell": {
+        "x": 35.25,
+        "y": 25.25,
+        "w": 4.5,
+        "h": 4
+      }
+    },
+    {
+      "id": "pad-15",
+      "component": "custom",
+      "kind": "pad",
+      "label": "15 HI TOM",
+      "value": "3",
+      "cell": {
+        "x": 40.25,
+        "y": 25.25,
+        "w": 4.5,
+        "h": 4
+      }
+    },
+    {
+      "id": "pad-16",
+      "component": "custom",
+      "kind": "pad",
+      "label": "16 CRASH",
+      "value": "4",
+      "cell": {
+        "x": 45.25,
+        "y": 25.25,
+        "w": 4.5,
+        "h": 4
+      }
+    },
+    {
+      "id": "pad-09",
+      "component": "custom",
+      "kind": "pad",
+      "label": "09 CLOSED HH",
+      "value": "Q",
+      "cell": {
+        "x": 30.25,
+        "y": 29.75,
+        "w": 4.5,
+        "h": 4
+      }
+    },
+    {
+      "id": "pad-10",
+      "component": "custom",
+      "kind": "pad",
+      "label": "10 OPEN HH",
+      "value": "W",
+      "cell": {
+        "x": 35.25,
+        "y": 29.75,
+        "w": 4.5,
+        "h": 4
+      }
+    },
+    {
+      "id": "pad-11",
+      "component": "custom",
+      "kind": "pad",
+      "label": "11 PEDAL HAT",
+      "value": "E",
+      "cell": {
+        "x": 40.25,
+        "y": 29.75,
+        "w": 4.5,
+        "h": 4
+      }
+    },
+    {
+      "id": "pad-12",
+      "component": "custom",
+      "kind": "pad",
+      "label": "12 SHAKER",
+      "value": "R",
+      "cell": {
+        "x": 45.25,
+        "y": 29.75,
+        "w": 4.5,
+        "h": 4
+      }
+    },
+    {
+      "id": "pad-05",
+      "component": "custom",
+      "kind": "pad",
+      "label": "05 FAT SNARE",
+      "value": "A",
+      "cell": {
+        "x": 30.25,
+        "y": 34.25,
+        "w": 4.5,
+        "h": 4
+      }
+    },
+    {
+      "id": "pad-06",
+      "component": "custom",
+      "kind": "pad",
+      "label": "06 RIMSHOT",
+      "value": "S",
+      "cell": {
+        "x": 35.25,
+        "y": 34.25,
+        "w": 4.5,
+        "h": 4
+      }
+    },
+    {
+      "id": "pad-07",
+      "component": "custom",
+      "kind": "pad",
+      "label": "07 CLAP 60",
+      "value": "D",
+      "cell": {
+        "x": 40.25,
+        "y": 34.25,
+        "w": 4.5,
+        "h": 4
+      }
+    },
+    {
+      "id": "pad-08",
+      "component": "custom",
+      "kind": "pad",
+      "label": "08 CRACK",
+      "value": "F",
+      "cell": {
+        "x": 45.25,
+        "y": 34.25,
+        "w": 4.5,
+        "h": 4
+      }
+    },
+    {
+      "id": "pad-01",
+      "component": "custom",
+      "kind": "pad",
+      "label": "01 KICK 1",
+      "value": "Z",
+      "cell": {
+        "x": 30.25,
+        "y": 38.75,
+        "w": 4.5,
+        "h": 4
+      }
+    },
+    {
+      "id": "pad-02",
+      "component": "custom",
+      "kind": "pad",
+      "label": "02 KICK 2",
+      "value": "X",
+      "cell": {
+        "x": 35.25,
+        "y": 38.75,
+        "w": 4.5,
+        "h": 4
+      }
+    },
+    {
+      "id": "pad-03",
+      "component": "custom",
+      "kind": "pad",
+      "label": "03 SUB BASS",
+      "value": "C",
+      "cell": {
+        "x": 40.25,
+        "y": 38.75,
+        "w": 4.5,
+        "h": 4
+      }
+    },
+    {
+      "id": "pad-04",
+      "component": "custom",
+      "kind": "pad",
+      "label": "04 808 LOW",
+      "value": "V",
+      "cell": {
+        "x": 45.25,
+        "y": 38.75,
+        "w": 4.5,
+        "h": 4
+      }
+    },
+    {
+      "id": "matrix_dest",
+      "param": "matrix_dest",
+      "component": "flip",
+      "label": "DESTINATION",
+      "options": [
+        "TIMESTRETCH",
+        "FORMANT",
+        "PUNCH",
+        "PITCH",
+        "CUTOFF",
+        "DRIVE",
+        "DECAY"
+      ],
+      "value": "TIMESTRETCH",
+      "cell": {
+        "x": 51.75,
+        "y": 23.5,
+        "w": 12.5,
+        "h": 4.5
+      }
+    },
+    {
+      "id": "engine_mode",
+      "param": "engine_mode",
+      "component": "flip",
+      "label": "ENGINE",
+      "options": [
+        "MPC 60",
+        "MPC 3000"
+      ],
+      "value": "MPC 60",
+      "cell": {
+        "x": 64.75,
+        "y": 23.5,
+        "w": 13.75,
+        "h": 4.5
+      }
+    },
+    {
+      "id": "matrix_amount",
+      "param": "matrix_amount",
+      "component": "knob",
+      "label": "AMOUNT · JOG",
+      "cell": {
+        "x": 58,
+        "y": 28.75,
+        "w": 14,
+        "h": 14
+      }
+    }
+  ],
+  "annotations": [
+    {
+      "note": "v3 \"XL\" (v1.4.0): plate 80 x 44 cells, the ratio of the user reference image (MPC 3060 XL console). 1x at 16 px cells = 1280 x 704."
+    },
+    {
+      "note": "Brushed-silver bottom deck, dark top deck; neon cyan / magenta / amber / blue are the four bank colours A / B / C / D."
+    },
+    {
+      "note": "One centre pad block holds all four banks: the BANK A-D keys sit on the pad columns, and the pad rims glow in the active bank colour."
+    },
+    {
+      "note": "Pad order is hardware orientation: 13-16 top row, 1-4 bottom row."
+    },
+    {
+      "note": "All 15 spec parameters keep their v2 control ids; the knob strip carries the 11 rotary parameters with coloured rings; matrix_amount is drawn as the jog wheel."
+    },
+    {
+      "note": "flow is a decorative neon signal-flow label on the centre screen (PADS -> STORE -> DAC -> NAM -> OUT); brand-xl and hint-1..3 are text labels."
+    },
+    {
+      "note": "meter-master draws vertical LED columns when its cell is taller than wide."
+    }
+  ]
+}
