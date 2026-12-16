@@ -3,6 +3,23 @@
 SECTOR 3060 is MPC 3060 (v1.6.0) and SECTOR-9 (v0.3.1, commit 81f2776) in one
 plugin. The MPC 3060 history below is kept as it was.
 
+## 1.4.0 - 2026-12-16: Disk Envelopes
+
+- **Disk programs bring their envelopes onto the 3060 pads.** A program
+  loaded from an E-mu Emulator III / E4 or Kurzweil disk now starts every pad
+  from its zone's amp envelope: attack, sustain and release, with the zone's
+  hold added to the decay. Values are clamped to the pad's ranges (attack up
+  to 2 s, decay and release up to 4 s).
+- **Pads can own their decay without a capture.** Below full sustain, a disk
+  pad keeps the zone's decay as its own. The rest of the pad (stretch,
+  formant, punch, matrix) still follows the knobs, and there is no M badge.
+  Dragging the ENV D handle on such a pad edits that decay without capturing.
+  The flag is saved with the project and in programs, and old projects load
+  unchanged.
+- Akai, Roland and Ensoniq programs load as before (no zone envelopes).
+- Build: the UI is built from the plugin's own frozen copy of the APC UI kit
+  (Design/apc-ui), so newer repo templates no longer change the shipped look.
+
 ## 1.3.0 - 2026-12-16: E-mu Envelopes
 
 - **E-mu Emulator III zones play their own amp envelope again.** In the S-9

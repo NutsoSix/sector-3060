@@ -13,7 +13,7 @@ program under a drum kit, from the same pads, sequencer and bus.
 
 ## Download
 
-Get **SECTOR3060-1.3.0-Windows-Setup.exe** from the
+Get **SECTOR3060-1.4.0-Windows-Setup.exe** from the
 [latest release](https://github.com/NutsoSix/sector-3060/releases/latest).
 It installs the VST3 instrument, the standalone app and the manuals. The full
 source is on the same page.
@@ -21,7 +21,13 @@ source is on the same page.
 Requirements: Windows 10/11 x64 and the Microsoft Edge WebView2 Runtime, which
 comes with current Windows.
 
-## New in 1.3.0: E-mu Envelopes
+## New in 1.4.0: Disk Envelopes
+
+A program loaded from an E-mu or Kurzweil disk onto the 3060 pads gives every
+pad its zone's amp envelope (attack, decay, sustain, release). A pad below
+full sustain keeps the zone's decay without freezing its other settings.
+
+## 1.3.0: E-mu Envelopes
 
 E-mu Emulator III programs in the S-9 ENGINE play every zone with its own
 stored amp envelope (attack, hold, decay, sustain, release), as in SECTOR-9.

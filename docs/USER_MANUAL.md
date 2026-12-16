@@ -1,6 +1,6 @@
 # SECTOR 3060 — User Manual
 
-Version 1.3.0 (MPC 3060 1.6.0 + SECTOR-9 0.3.1) · Windows VST3 + Standalone · Built with Audio Plugin
+Version 1.4.0 (MPC 3060 1.6.0 + SECTOR-9 0.3.1) · Windows VST3 + Standalone · Built with Audio Plugin
 Coder (APC)
 
 SECTOR 3060 is a vintage-style drum sampler: 16 pads × 4 banks, a switchable
@@ -24,7 +24,7 @@ Akai Professional.
 
 ### Installer
 
-Run `SECTOR3060-1.3.0-Windows-Setup.exe` and follow the prompts. The installer
+Run `SECTOR3060-1.4.0-Windows-Setup.exe` and follow the prompts. The installer
 offers these components:
 
 | Component | What it installs | Default location |
@@ -574,6 +574,20 @@ kit: when every zone is one key between C1 and D#6 it maps by key (a drum
 program); otherwise each zone takes the next pad, with its tune from the key
 it was played at. The top velocity layer is used. Samples are written once to
 `Documents\SECTOR3060\Library\DiskCache` as WAV files.
+
+**Envelopes (v1.4.0).** E-mu Emulator III / E4 and Kurzweil zones bring their
+own amp envelope, and each pad starts with it in ENV (PAD EDIT):
+
+- attack, sustain and release come from the zone, within the pad's ranges
+  (attack 0.8 ms to 2 s, release 5 ms to 4 s);
+- the pad has no hold stage, so the zone's hold is added to its decay;
+- below full sustain the pad keeps the zone's decay (up to 4 s) as its own,
+  without capturing the rest of the pad's settings (no M badge). At full
+  sustain the pad plays its whole slice and follows DECAY, as an imported
+  sample does.
+
+Disks without zone envelopes (Akai, Roland, Ensoniq) load as before. Loading
+another sample onto the pad drops the disk decay.
 
 ### 11.4 Program names
 
