@@ -3,6 +3,22 @@
 SECTOR 3060 is MPC 3060 (v1.6.0) and SECTOR-9 (v0.3.1, commit 81f2776) in one
 plugin. The MPC 3060 history below is kept as it was.
 
+## 1.5.0 - 2026-12-16: Live Envelopes
+
+- **Ableton kits bring their envelopes onto the 3060 pads.** A Drum Rack,
+  Simpler or Sampler dropped onto the pads (or loaded from a Live set or the
+  LIBRARY) now starts every pad from its device's amp envelope, with the same
+  rules as disk zones in 1.4.0:
+  - Simpler (Classic, Slice) and Sampler: attack, decay, sustain, release.
+    One-Shot Simplers play to the end, as in Live.
+  - Drum Sampler in Trigger mode (stored as 0): attack, then hold + decay to
+    silence. Mode 1 (taken as Gate) is not read.
+- **Long decays play out.** A hold + decay longer than the pad's 4 s range
+  now keeps full sustain, so the pad plays its whole sample. Before, it was cut
+  at 4 s. This applies to disk zones too.
+- Measured on Live 12's Core Library: 1,350 of 2,247 Drum Rack pads bring an
+  envelope, and 475 of them now decay on their own.
+
 ## 1.4.0 - 2026-12-16: Disk Envelopes
 
 - **Disk programs bring their envelopes onto the 3060 pads.** A program

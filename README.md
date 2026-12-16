@@ -13,7 +13,7 @@ program under a drum kit, from the same pads, sequencer and bus.
 
 ## Download
 
-Get **SECTOR3060-1.4.0-Windows-Setup.exe** from the
+Get **SECTOR3060-1.5.0-Windows-Setup.exe** from the
 [latest release](https://github.com/NutsoSix/sector-3060/releases/latest).
 It installs the VST3 instrument, the standalone app and the manuals. The full
 source is on the same page.
@@ -21,7 +21,13 @@ source is on the same page.
 Requirements: Windows 10/11 x64 and the Microsoft Edge WebView2 Runtime, which
 comes with current Windows.
 
-## New in 1.4.0: Disk Envelopes
+## New in 1.5.0: Live Envelopes
+
+Ableton Drum Racks, Simplers and Samplers loaded onto the 3060 pads bring each
+device's amp envelope, so a kit decays the way it does in Live. A decay longer
+than the pad's 4 s range now plays the whole sample instead of being cut.
+
+## 1.4.0: Disk Envelopes
 
 A program loaded from an E-mu or Kurzweil disk onto the 3060 pads gives every
 pad its zone's amp envelope (attack, decay, sustain, release). A pad below

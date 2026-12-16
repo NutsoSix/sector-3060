@@ -1,6 +1,6 @@
 # SECTOR 3060 — User Manual
 
-Version 1.4.0 (MPC 3060 1.6.0 + SECTOR-9 0.3.1) · Windows VST3 + Standalone · Built with Audio Plugin
+Version 1.5.0 (MPC 3060 1.6.0 + SECTOR-9 0.3.1) · Windows VST3 + Standalone · Built with Audio Plugin
 Coder (APC)
 
 SECTOR 3060 is a vintage-style drum sampler: 16 pads × 4 banks, a switchable
@@ -24,7 +24,7 @@ Akai Professional.
 
 ### Installer
 
-Run `SECTOR3060-1.4.0-Windows-Setup.exe` and follow the prompts. The installer
+Run `SECTOR3060-1.5.0-Windows-Setup.exe` and follow the prompts. The installer
 offers these components:
 
 | Component | What it installs | Default location |
@@ -515,7 +515,7 @@ the output.
 
 | File | What comes in |
 | --- | --- |
-| `.adg` Drum Rack | One pad per chain, by note (C1 = A01): sample, start / end, transpose, detune, volume, pan, reverse, choke |
+| `.adg` Drum Rack | One pad per chain, by note (C1 = A01): sample, start / end, transpose, detune, volume, pan, reverse, choke, amp envelope |
 | `.adg` / `.adv` Simpler, Sampler, Drum Sampler | The sample on one pad; in Slice mode each slice on its own pad |
 | `.alc` clip | Notes into a sequence (bars, time signature, tempo, velocity, probability) + the clip's kit |
 | `.als` set | Every drum track clip into sequences (arrangement order) + the first Drum Rack as the kit |
@@ -534,6 +534,19 @@ Where to drop them:
 Samples are looked up where Live keeps them (the file's folder and Live
 project, User Library, Packs, Core Library). If one is not found the pad stays
 empty and its name says MISSING: RELINK in the LIBRARY can fix it later.
+
+**Envelopes (v1.5.0).** Each pad starts from its device's amp envelope, in ENV
+(PAD EDIT), with the same rules as disk zones (section 11.3):
+
+- **Simpler** (Classic and Slice modes) and **Sampler**: attack, decay,
+  sustain and release. A Simpler in One-Shot mode plays to its end, as in
+  Live, so its pad keeps the defaults.
+- **Drum Sampler**, Trigger mode: attack, then hold + decay down to silence.
+  The files store the mode as a number; 0 is taken as Trigger, the common
+  case. Mode 1 (taken as Gate, where the note length sets the end) is not
+  read and its pad keeps the defaults.
+- A hold + decay longer than the pad's 4 s range keeps full sustain: the pad
+  plays its whole sample instead of being cut at 4 s.
 
 Live 12 saves some files in a new binary format (about half of Live's own
 .agr grooves). SECTOR 3060 cannot read those yet and says so; resave from an
@@ -584,7 +597,9 @@ own amp envelope, and each pad starts with it in ENV (PAD EDIT):
 - below full sustain the pad keeps the zone's decay (up to 4 s) as its own,
   without capturing the rest of the pad's settings (no M badge). At full
   sustain the pad plays its whole slice and follows DECAY, as an imported
-  sample does.
+  sample does;
+- since v1.5.0, a hold + decay longer than 4 s keeps full sustain, so a long
+  ring plays out instead of being cut at 4 s.
 
 Disks without zone envelopes (Akai, Roland, Ensoniq) load as before. Loading
 another sample onto the pad drops the disk decay.
