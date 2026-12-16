@@ -46,10 +46,10 @@ jobs:
           python -I ../sector9/tools/make_fixtures.py "$env:RUNNER_TEMP/s9fixtures"
 
       - name: Configure
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+        run: cmake -S . -B build -A x64        # the runner's own Visual Studio (2022 or newer)
 
       - name: Build
-        run: cmake --build build --config Release --target SECTOR3060_VST3 SECTOR3060Tests SECTOR3060SeqSmoke -- /m
+        run: cmake --build build --config Release --parallel --target SECTOR3060_VST3 SECTOR3060Tests SECTOR3060SeqSmoke
 
       - name: Contract tests
         shell: pwsh

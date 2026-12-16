@@ -16,7 +16,7 @@ standalone app, under the GNU AGPLv3 (see `LICENSE`).
 
 ## What you need (Windows)
 
-- Visual Studio 2022 or Build Tools 2022 (C++ desktop workload), CMake 3.22+
+- Visual Studio 2022 or newer, or its Build Tools (C++ desktop workload), CMake 3.22+
 - **JUCE 9.0.1** in `_tools/JUCE`:
   `git clone --branch 9.0.1 --depth 1 https://github.com/juce-framework/JUCE _tools/JUCE`
 - The Microsoft WebView2 SDK NuGet package (JUCE finds it in the NuGet cache):
@@ -25,7 +25,7 @@ standalone app, under the GNU AGPLv3 (see `LICENSE`).
 ## Build
 
 ```powershell
-cmake -S . -B build -G "Visual Studio 17 2022"
+cmake -S . -B build -A x64
 cmake --build build --config Release --target SECTOR3060_VST3 -- /m
 cmake --build build --config Release --target SECTOR3060_Standalone -- /m
 ```
