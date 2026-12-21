@@ -120,10 +120,26 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout makeLayout()
             juce::ParameterID { "track_mute_" + juce::String (t), 1 },
             "Track " + juce::String (t) + " Mute", false));
 
+    /* v1.6.0 REFERENCE SYSTEM on the master (before the limiter). Appended
+       after the sequencer parameters: every earlier ID keeps its place. */
+    layout.add (std::make_unique<juce::AudioParameterBool> (
+        juce::ParameterID { "ref_on", 1 }, "Reference System", false));
+    auto pct = [&layout] (const char* id, const char* name, float def)
+    {
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { id, 1 }, name, juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f), def,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+    };
+    pct ("ref_room",  "Ref Room",      30.0f);
+    pct ("ref_stage", "Ref Stage",     50.0f);
+    pct ("ref_wall",  "Ref Wall Bass", 50.0f);
+    pct ("ref_mix",   "Ref Mix",       100.0f);
+
     return layout;
 }
 
 static constexpr int kNumSeqParams = 17;   // seq_number + 16 track mutes
+static constexpr int kNumRefParams = 5;    // ref_on, ref_room, ref_stage, ref_wall, ref_mix
 
 /* ---- cached atomics -------------------------------------------------------- */
 

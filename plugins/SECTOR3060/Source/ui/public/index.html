@@ -1145,6 +1145,7 @@ body {
   <button type="button" class="apc-cell apc-chip" id="ctl-progwin-chip" style="left:10.75rem;top:38.5rem;width:5.25rem;height:1.75rem;">PROGRAM ↗</button>
   <button type="button" class="apc-cell apc-chip" id="ctl-libwin-chip" style="left:16.25rem;top:38.5rem;width:5.25rem;height:1.75rem;">LIBRARY ↗</button>
   <button type="button" class="apc-cell apc-chip" id="ctl-s9win-chip" style="left:21.75rem;top:38.5rem;width:6.5rem;height:1.75rem;">S-9 ENGINE ↗</button>
+  <button type="button" class="apc-cell apc-chip" id="ctl-refsys-chip" style="left:21.75rem;top:40.75rem;width:6.5rem;height:2.25rem;">REF SYS ↗</button>
   <div class="apc-cell apc-ctl-label" id="ctl-padsrc-title" style="left:72.5rem;top:28.75rem;width:6rem;height:1rem;">PAD SOURCE</div>
   <button type="button" class="apc-cell apc-chip" id="ctl-padsrc-0" style="left:72.5rem;top:30rem;width:6rem;height:1.5rem;">MPC</button>
   <button type="button" class="apc-cell apc-chip" id="ctl-padsrc-1" style="left:72.5rem;top:31.75rem;width:6rem;height:1.5rem;">S-9 PADS</button>
@@ -1153,8 +1154,8 @@ body {
   <button type="button" class="apc-cell apc-chip" id="ctl-padsrc-4" style="left:72.5rem;top:37rem;width:6rem;height:1.5rem;">MPC+S-9</button>
   <button type="button" class="apc-cell apc-chip" id="ctl-padsrc-5" style="left:72.5rem;top:38.75rem;width:6rem;height:1.5rem;">SMART</button>
   <button type="button" class="apc-cell apc-chip" id="ctl-padsrc-6" style="left:72.5rem;top:40.5rem;width:6rem;height:1.5rem;">MPC+KEYS</button>
-  <div class="apc-cell apc-ctl-label" id="ctl-hint-1" style="left:1.5rem;top:40.75rem;width:26.75rem;height:1rem;">ALT-CLICK PAD = CAPTURE · SHIFT-RIGHT = CLEAR</div>
-  <div class="apc-cell apc-ctl-label" id="ctl-hint-3" style="left:1.5rem;top:42rem;width:26.75rem;height:1rem;">MIDI 36–51 = ACTIVE BANK · 52–99 = BANKS B–D</div>
+  <div class="apc-cell apc-ctl-label" id="ctl-hint-1" style="left:1.5rem;top:40.75rem;width:19.75rem;height:1rem;">ALT-CLICK PAD = CAPTURE · SHIFT-RIGHT = CLEAR</div>
+  <div class="apc-cell apc-ctl-label" id="ctl-hint-3" style="left:1.5rem;top:42rem;width:19.75rem;height:1rem;">MIDI 36–51 = ACTIVE BANK · 52–99 = BANKS B–D</div>
   <button type="button" class="apc-cell apc-chip" id="ctl-bank-a" style="left:30.25rem;top:23.25rem;width:4.5rem;height:1.5rem;">BANK A</button>
   <button type="button" class="apc-cell apc-chip" id="ctl-bank-b" style="left:35.25rem;top:23.25rem;width:4.5rem;height:1.5rem;">BANK B</button>
   <button type="button" class="apc-cell apc-chip" id="ctl-bank-c" style="left:40.25rem;top:23.25rem;width:4.5rem;height:1.5rem;">BANK C</button>
@@ -4425,6 +4426,7 @@ window.__juce__.invoke = function (name) {
     on("ctl-progwin-chip", function () { invoke("openWindow", "program"); });
     on("ctl-libwin-chip", function () { invoke("openWindow", "library"); });
     on("ctl-s9win-chip", function () { invoke("openWindow", "s9"); });
+    on("ctl-refsys-chip", function () { invoke("openWindow", "refsys"); });
     bindPadSource();
 
     on("ctl-nam-bypass", function () {

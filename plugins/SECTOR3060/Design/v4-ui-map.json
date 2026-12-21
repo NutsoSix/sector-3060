@@ -614,6 +614,17 @@
       }
     },
     {
+      "id": "refsys-chip",
+      "component": "chip",
+      "label": "REF SYS ↗",
+      "cell": {
+        "x": 21.75,
+        "y": 40.75,
+        "w": 6.5,
+        "h": 2.25
+      }
+    },
+    {
       "id": "padsrc-title",
       "component": "label",
       "label": "PAD SOURCE",
@@ -708,7 +719,7 @@
       "cell": {
         "x": 1.5,
         "y": 40.75,
-        "w": 26.75,
+        "w": 19.75,
         "h": 1
       }
     },
@@ -719,7 +730,7 @@
       "cell": {
         "x": 1.5,
         "y": 42,
-        "w": 26.75,
+        "w": 19.75,
         "h": 1
       }
     },

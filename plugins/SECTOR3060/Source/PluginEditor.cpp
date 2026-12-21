@@ -355,7 +355,7 @@ MPC3060AudioProcessorEditor::MPC3060AudioProcessorEditor (MPC3060AudioProcessor&
         });
 
     // Pop-out windows that were open when the plugin window last closed.
-    for (const auto* page : { "seq", "swing", "program", "library", "s9" })
+    for (const auto* page : { "seq", "swing", "program", "library", "s9", "refsys" })
         if ((bool) audioProcessor.apvts.state.getProperty (juce::Identifier (juce::String ("open_") + page), false))
         {
             const juce::String name (page);
@@ -369,6 +369,7 @@ MPC3060AudioProcessorEditor::MPC3060AudioProcessorEditor (MPC3060AudioProcessor&
 
 MPC3060AudioProcessorEditor::~MPC3060AudioProcessorEditor()
 {
+    refSysWindow.reset();
     s9Window.reset();
     popWindows.clear();
 }
@@ -387,6 +388,17 @@ void MPC3060AudioProcessorEditor::openPopWindow (const juce::String& pageIn)
         s9Window->setVisible (true);
         s9Window->toFront (true);
         audioProcessor.apvts.state.setProperty ("open_s9", true, nullptr);
+        return;
+    }
+
+    // 1.6.0: the REF SYS window (the master's reference system), native too.
+    if (pageIn == "refsys")
+    {
+        if (refSysWindow == nullptr)
+            refSysWindow = std::make_unique<RefSysWindow> (*this, audioProcessor);
+        refSysWindow->setVisible (true);
+        refSysWindow->toFront (true);
+        audioProcessor.apvts.state.setProperty ("open_refsys", true, nullptr);
         return;
     }
 
@@ -416,6 +428,18 @@ void MPC3060AudioProcessorEditor::closePopWindow (const juce::String& page)
         if (s9Window != nullptr)
             s9Window->setVisible (false);
         audioProcessor.apvts.state.setProperty ("open_s9", false, nullptr);
+        return;
+    }
+    if (page == "refsys")
+    {
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MPC3060AudioProcessorEditor> (this)]
+        {
+            if (safe != nullptr)
+                safe->refSysWindow.reset();
+        });
+        if (refSysWindow != nullptr)
+            refSysWindow->setVisible (false);
+        audioProcessor.apvts.state.setProperty ("open_refsys", false, nullptr);
         return;
     }
     popWindows.erase (page);

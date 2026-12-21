@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "dsp/Params.h"
+#include "dsp/ReferenceSystem.h"
 #include "dsp/SampleStore.h"
 #include "dsp/Voice.h"
 #include "dsp/BusStages.h"
@@ -314,6 +315,14 @@ private:
     mpc::EngineTone engineTone;
     mpc::OutputFilter filter;
     mpc::MasterLimiter limiter;
+    // v1.6.0 REFERENCE SYSTEM on the master, before the limiter (zero latency).
+    mpc::ReferenceSystem refSys;
+    std::vector<float> refDryL, refDryR;
+    bool refWasOn = false;
+    std::atomic<float>* pRefOn = nullptr; std::atomic<float>* pRefRoom = nullptr;
+    std::atomic<float>* pRefStage = nullptr; std::atomic<float>* pRefWall = nullptr;
+    std::atomic<float>* pRefMix = nullptr;
+    void processReferenceSystem (float* l, float* r, int n) noexcept;
 
     juce::AudioFormatManager formatManager;
     juce::ThreadPool importPool { 1 };

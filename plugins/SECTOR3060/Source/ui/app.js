@@ -2559,6 +2559,7 @@
     on("ctl-progwin-chip", function () { invoke("openWindow", "program"); });
     on("ctl-libwin-chip", function () { invoke("openWindow", "library"); });
     on("ctl-s9win-chip", function () { invoke("openWindow", "s9"); });
+    on("ctl-refsys-chip", function () { invoke("openWindow", "refsys"); });
     bindPadSource();
 
     on("ctl-nam-bypass", function () {

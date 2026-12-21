@@ -1975,8 +1975,12 @@ void testSequencerParameters()
 {
     LayoutProbe probe;
     const auto& all = probe.getParameters();
-    check (all.size() == (int) mpc::descriptors().size() + mpc::kNumSeqParams,
-           "15 frozen + 17 sequencer parameters (got " + std::to_string (all.size()) + ")");
+    check (all.size() == (int) mpc::descriptors().size() + mpc::kNumSeqParams + mpc::kNumRefParams,
+           "15 frozen + 17 sequencer + 5 reference system parameters (got " + std::to_string (all.size()) + ")");
+    for (auto* id : { "ref_on", "ref_room", "ref_stage", "ref_wall", "ref_mix" })
+        check (probe.apvts.getParameter (id) != nullptr, std::string ("reference system parameter ") + id);
+    if (auto* last = dynamic_cast<juce::RangedAudioParameter*> (all.getLast()))
+        check (last->getParameterID() == "ref_mix", "reference system parameters come last");
 
     // The frozen 15 keep their place at the front.
     for (size_t i = 0; i < mpc::descriptors().size() && (int) i < all.size(); ++i)

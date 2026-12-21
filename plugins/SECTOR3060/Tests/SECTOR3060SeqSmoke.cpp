@@ -728,6 +728,63 @@ int main()
             f.deleteFile();
     }
 
+    // ---- v1.6.0 REFERENCE SYSTEM on the master, before the limiter.
+    {
+        auto setP = [p] (const char* id, float real)
+        {
+            if (auto* prm = p->apvts.getParameter (id))
+                prm->setValueNotifyingHost (prm->convertTo0to1 (real));
+        };
+        auto hit = [&]
+        {
+            head.playing = false;
+            render (*p, head, 1.5);                         // tails die
+            juce::MidiBuffer mb;
+            mb.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 120), 0);
+            return render (*p, head, 0.6, &mb);
+        };
+        auto maxDiff = [] (const std::vector<float>& x, const std::vector<float>& y)
+        {
+            double d = 0.0;
+            for (size_t i = 0; i < x.size() && i < y.size(); ++i) d = std::max (d, (double) std::abs (x[i] - y[i]));
+            return d;
+        };
+        setP ("ref_on", 0.0f);
+        const auto off = hit(), off2 = hit();
+        const double base = maxDiff (off, off2);
+        setP ("ref_on", 1.0f);
+        const auto on = hit();
+        bool finite = true;
+        for (float v : on) finite = finite && std::isfinite (v);
+        const double eOff = energy (off, 0.0, 0.6), eOn = energy (on, 0.0, 0.6);
+        const double dB = 10.0 * std::log10 (std::max (1.0e-12, eOn) / std::max (1.0e-12, eOff));
+        check (eOff > 1.0e-3, "pad hit for the reference system (" + std::to_string (eOff) + ")");
+        check (finite && std::abs (dB) < 6.0, "REF SYS on: plays, level close (" + std::to_string (dB) + " dB)");
+        check (maxDiff (on, off) > 3.0 * base + 1.0e-4, "REF SYS on changes the sound (" + std::to_string (maxDiff (on, off))
+                                                          + " vs instance noise " + std::to_string (base) + ")");
+        check (p->getLatencySamples() / kRate == latency, "REF SYS adds no latency");
+        setP ("ref_mix", 0.0f);
+        const auto dry = hit();
+        check (maxDiff (dry, off) <= 1.5 * base + 1.0e-4, "REF SYS Mix 0 % = the dry mix (" + std::to_string (maxDiff (dry, off)) + ")");
+        setP ("ref_mix", 100.0f);
+        setP ("ref_room", 80.0f);
+
+        juce::MemoryBlock st;
+        p->getStateInformation (st);
+        std::unique_ptr<juce::AudioProcessor> base2 (createPluginFilter());
+        auto* q = dynamic_cast<MPC3060AudioProcessor*> (base2.get());
+        if (q != nullptr)
+        {
+            q->setStateInformation (st.getData(), (int) st.getSize());
+            auto* on2 = q->apvts.getRawParameterValue ("ref_on");
+            auto* room2 = q->apvts.getRawParameterValue ("ref_room");
+            check (on2 != nullptr && room2 != nullptr && on2->load() > 0.5f && std::abs (room2->load() - 80.0f) < 0.2f,
+                   "REF SYS settings saved with the session");
+        }
+        setP ("ref_on", 0.0f);
+        setP ("ref_room", 30.0f);
+    }
+
     p->releaseResources();
     std::cout << (failures == 0 ? "SECTOR3060 seq smoke passed: " : "SECTOR3060 seq smoke FAILED: ")
               << checks - failures << "/" << checks << " checks\n";

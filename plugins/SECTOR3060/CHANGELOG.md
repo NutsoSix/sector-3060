@@ -3,6 +3,21 @@
 SECTOR 3060 is MPC 3060 (v1.6.0) and SECTOR-9 (v0.3.1, commit 81f2776) in one
 plugin. The MPC 3060 history below is kept as it was.
 
+## 1.6.0 - 2026-12-21: REF SYS
+
+- **REFERENCE SYSTEM on the master.** The new **REF SYS ↗** chip opens a
+  window that plays the whole mix (pads and S-9) on an ultra-high-end hi-fi rig
+  in a listening room, just before the limiter: full-range towers near the
+  front wall, linear monoblocks, low-loss cabling. The same house model as
+  Aether NAM 0.15.0's Cab stage and the StemDrive Reference System.
+- Controls **Room** (early reflections, 7 to 27 ms), **Stage** (width with a
+  locked centre), **Wall Bass** (0 to +5 dB at 90 Hz) and **Mix**, plus the
+  ON switch. Zero latency, no compression, no added distortion. Off by
+  default, so old sessions sound as before.
+- Five new host parameters, appended after the sequencer ones (`ref_on`,
+  `ref_room`, `ref_stage`, `ref_wall`, `ref_mix`); every earlier parameter
+  keeps its place.
+
 ## 1.5.0 - 2026-12-16: Live Envelopes
 
 - **Ableton kits bring their envelopes onto the 3060 pads.** A Drum Rack,

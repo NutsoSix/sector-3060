@@ -85,6 +85,11 @@ MPC3060AudioProcessor::MPC3060AudioProcessor()
     apvts.state.setProperty ("mpcMatrixAmounts", matrixMemory.encode(), nullptr);
 
     seqParam = apvts.getRawParameterValue ("seq_number");
+    pRefOn    = apvts.getRawParameterValue ("ref_on");
+    pRefRoom  = apvts.getRawParameterValue ("ref_room");
+    pRefStage = apvts.getRawParameterValue ("ref_stage");
+    pRefWall  = apvts.getRawParameterValue ("ref_wall");
+    pRefMix   = apvts.getRawParameterValue ("ref_mix");
     for (int t = 0; t < mpc::seq::kTracks; ++t)
         muteParams[(size_t) t] = apvts.getRawParameterValue ("track_mute_" + juce::String (t + 1));
 
@@ -126,6 +131,10 @@ void MPC3060AudioProcessor::prepareToPlay (double sampleRate, int samplesPerBloc
     engineTone.prepare (currentSampleRate);
     filter.prepare (currentSampleRate);
     limiter.prepare (currentSampleRate);
+    refSys.prepare (currentSampleRate);
+    refDryL.assign ((size_t) juce::jmax (64, currentBlockSize), 0.0f);
+    refDryR.assign ((size_t) juce::jmax (64, currentBlockSize), 0.0f);
+    refWasOn = false;
 
     if (activeNamL != nullptr)
         activeNamL->reconfigure (currentSampleRate, currentBlockSize);
@@ -429,6 +438,43 @@ void MPC3060AudioProcessor::makeTrigger (int slot, int pad, float velocity,
 }
 
 //==============================================================================
+/* v1.6.0 REFERENCE SYSTEM: the master on an ultra-high-end hi-fi rig in a
+   listening room (dsp/ReferenceSystem.h), with a dry / wet Mix. Off costs
+   nothing; switching it on starts from a clean state. Blocks longer than
+   prepared are done in pieces (no allocation on the audio thread). */
+void MPC3060AudioProcessor::processReferenceSystem (float* l, float* r, int n) noexcept
+{
+    if (pRefOn == nullptr || pRefRoom == nullptr || pRefStage == nullptr || pRefWall == nullptr || pRefMix == nullptr)
+        return;
+    const bool on = pRefOn->load (std::memory_order_relaxed) > 0.5f;
+    if (! on || refDryL.empty()) { refWasOn = false; return; }
+    if (! refWasOn) { refSys.reset(); refWasOn = true; }
+
+    const mpc::ReferenceSystem::Params rp { pRefRoom->load (std::memory_order_relaxed) * 0.01f,
+                                            pRefStage->load (std::memory_order_relaxed) * 0.01f,
+                                            pRefWall->load (std::memory_order_relaxed) * 0.01f };
+    const float wet = juce::jlimit (0.0f, 1.0f, pRefMix->load (std::memory_order_relaxed) * 0.01f);
+    const int cap = (int) refDryL.size();
+    for (int done = 0; done < n;)
+    {
+        const int m = juce::jmin (cap, n - done);
+        float* L = l + done; float* R = r + done;
+        if (wet < 1.0f)
+        {
+            std::copy (L, L + m, refDryL.data());
+            std::copy (R, R + m, refDryR.data());
+        }
+        refSys.process (L, R, m, rp);
+        if (wet < 1.0f)
+            for (int i = 0; i < m; ++i)
+            {
+                L[i] = refDryL[(size_t) i] + wet * (L[i] - refDryL[(size_t) i]);
+                R[i] = refDryR[(size_t) i] + wet * (R[i] - refDryR[(size_t) i]);
+            }
+        done += m;
+    }
+}
+
 void MPC3060AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
@@ -909,6 +955,9 @@ void MPC3060AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     // SECTOR 3060: the S-9 engine with its own machines, before the shared limiter.
     if (! s9Through)
         renderS9 (numSamples, sampleClock, outL, outR, false);
+
+    // v1.6.0: the whole mix on the REFERENCE SYSTEM, then the limiter.
+    processReferenceSystem (outL, outR, numSamples);
 
     float peakL = 0.0f, peakR = 0.0f;
 

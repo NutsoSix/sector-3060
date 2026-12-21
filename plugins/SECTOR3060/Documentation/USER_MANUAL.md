@@ -1,6 +1,6 @@
 # SECTOR 3060 — User Manual
 
-Version 1.5.0 (MPC 3060 1.6.0 + SECTOR-9 0.3.1) · Windows VST3 + Standalone · Built with Audio Plugin
+Version 1.6.0 (MPC 3060 1.6.0 + SECTOR-9 0.3.1) · Windows VST3 + Standalone · Built with Audio Plugin
 Coder (APC)
 
 SECTOR 3060 is a vintage-style drum sampler: 16 pads × 4 banks, a switchable
@@ -24,7 +24,7 @@ Akai Professional.
 
 ### Installer
 
-Run `SECTOR3060-1.5.0-Windows-Setup.exe` and follow the prompts. The installer
+Run `SECTOR3060-1.6.0-Windows-Setup.exe` and follow the prompts. The installer
 offers these components:
 
 | Component | What it installs | Default location |
@@ -79,6 +79,7 @@ accents and a green NAM Matrix LCD.
 | **NAM Matrix page** | Seven destination slots with per-destination amounts and per-pad edit |
 | **16 Velocity Pads** | Current bank's pads, keyboard labels, MIDI 36–51, memory badge |
 | **Sample Pool** | Per-bank load count, LOAD and CLEAR |
+| **REF SYS ↗** | The master's reference system window (Room, Stage, Wall Bass, Mix; see section 13) |
 
 ### Mouse and keyboard
 
@@ -689,7 +690,31 @@ them back on the engine. The setting is saved with the project.
 
 ---
 
-## 13. Automation and state
+## 13. REF SYS: the reference system (v1.6.0)
+
+**REF SYS ↗** (under S-9 ENGINE ↗) opens a small window that plays the whole
+SECTOR 3060 mix, the pads and the S-9 engine, on an **ultra-high-end hi-fi rig
+in a listening room**: tall full-range towers near the front wall, high-power
+monoblocks behind a very linear preamp, low-loss cabling. It is the same house
+model as Aether NAM 0.15.0's Cab stage and the StemDrive Reference System; no
+product is measured or named. It sits on the master, just before the limiter.
+
+| Control | What it does |
+| --- | --- |
+| **REFERENCE SYSTEM ON / OFF** | Off by default; old sessions sound as before |
+| **Room** (30 %) | Early reflections from the side and back walls: 8 taps, 7 to 27 ms, crossed between the channels, each darker than the last |
+| **Stage** (50 %) | Width with a locked centre (the sides' lows under 120 Hz stay narrow), sides 0.85x to 1.35x |
+| **Wall Bass** (50 %) | Boundary bass from the front wall: low shelf at 90 Hz, 0 to +5 dB |
+| **Mix** (100 %) | Dry / reference system |
+
+The voicing stays fixed: deep extension (18 Hz, 4th order), +0.6 dB at
+180 Hz, -1 dB at 2.8 kHz so a loud midrange never shouts, +1.5 dB of air above
+11 kHz. No compression, no added distortion, **zero latency**. All five are
+host parameters (`ref_on`, `ref_room`, `ref_stage`, `ref_wall`, `ref_mix`),
+saved with the session and automatable. The LIBRARY audition and the metronome
+click play after the limiter, so they are not on the reference system.
+
+## 14. Automation and state
 
 - The 15 parameters in §4 are automatable in the host and have stable IDs.
 - **v1.5.0 adds 17**: `seq_number` (1–64: the sequence to play; while playing
@@ -709,7 +734,7 @@ them back on the engine. The setting is saved with the project.
 
 ---
 
-## 14. Troubleshooting
+## 15. Troubleshooting
 
 | Symptom | Check |
 | --- | --- |
@@ -728,7 +753,7 @@ them back on the engine. The setting is saved with the project.
 
 ---
 
-## 15. Files and locations
+## 16. Files and locations
 
 | Path | Contents |
 | --- | --- |
@@ -747,7 +772,7 @@ them back on the engine. The setting is saved with the project.
 
 ---
 
-## 16. Credits and license
+## 17. Credits and license
 
 Designed and built with Audio Plugin Coder (APC) and JUCE.
 

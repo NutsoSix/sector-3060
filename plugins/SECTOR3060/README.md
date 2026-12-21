@@ -22,7 +22,8 @@ pad hit → voice: read at the DAC clock (MPC60 stair-step hold / MPC3000
           interpolated) → stored word (12-bit non-linear / 16-bit)
         → pitch / trim / reverse / punch / ADSR
         → bus: drive → 16-bit DAC → NAM (or native) → engine output stage
-        → 2-pole LPF → limiter
+        → 2-pole LPF → (+ S-9 engine) → REF SYS reference system (v1.6.0, off
+          by default) → limiter
 ```
 
 * **Storage (v1.4).** MPC60 mode holds every stored sample value in a 12-bit

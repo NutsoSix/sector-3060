@@ -90,7 +90,7 @@ juce_add_plugin(SECTOR3060
     PLUGIN_CODE S306
     FORMATS ${PLUGIN_FORMATS}
     PRODUCT_NAME "SECTOR 3060"
-    VERSION 1.5.0
+    VERSION 1.6.0
     DESCRIPTION "SECTOR 3060 - MPC 3060 drum sampler and sequencer merged with the SECTOR-9 legacy disk sampler engine"
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
@@ -111,6 +111,7 @@ target_sources(SECTOR3060
         Source/PluginProcessorLibrary.cpp
         Source/PluginProcessorS9.cpp
         Source/S9Host.cpp
+        Source/RefSysWindow.cpp
         Source/LiveImage.cpp
         Source/S9/S9Processor.cpp
         Source/S9/S9Editor.cpp
