@@ -15,13 +15,31 @@ program under a drum kit, from the same pads, sequencer and bus.
 
 ## Download
 
-Get **SECTOR3060-1.5.0-Windows-Setup.exe** from the
+Get **SECTOR3060-1.6.0-Windows-Setup.exe** from the
 [latest release](https://github.com/NutsoSix/sector-3060/releases/latest).
 It installs the VST3 instrument, the standalone app and the manuals. The full
 source is on the same page.
 
 Requirements: Windows 10/11 x64 and the Microsoft Edge WebView2 Runtime, which
 comes with current Windows.
+
+## New in 1.6.0: REF SYS
+
+The new **REF SYS ↗** chip (under S-9 ENGINE ↗) opens a window that plays the
+whole mix, the pads and the S-9 engine, on an **ultra-high-end hi-fi rig in a
+listening room**, just before the limiter: full-range towers near the front
+wall, linear monoblocks, low-loss cabling. It is the same house model as Aether
+NAM 0.15.0's Cab stage and the StemDrive Reference System; no product is
+measured or named.
+
+- **Room**: early reflections from the side and back walls (7 to 27 ms).
+- **Stage**: width with a locked centre, so the speakers "disappear".
+- **Wall Bass**: boundary bass from the front wall, 0 to +5 dB at 90 Hz.
+- **Mix**, plus the ON switch. Off by default, so old sessions sound as before.
+
+Zero latency, no compression, no added distortion. Five new host parameters
+(`ref_on`, `ref_room`, `ref_stage`, `ref_wall`, `ref_mix`) come after all the
+existing ones.
 
 ## New in 1.5.0: Live Envelopes
 
