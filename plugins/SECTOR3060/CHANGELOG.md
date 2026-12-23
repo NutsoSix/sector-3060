@@ -3,6 +3,17 @@
 SECTOR 3060 is MPC 3060 (v1.6.0) and SECTOR-9 (v0.3.1, commit 81f2776) in one
 plugin. The MPC 3060 history below is kept as it was.
 
+## 1.6.1 - 2026-12-22: file windows open in front
+
+- **Fixed:** file windows (samples, programs, NAM models, disk images, folders) now belong to the window they were
+  opened from and come to the front. Before, one could open behind the DAW,
+  and the plugin then looked frozen.
+- A second click on the button shows the open file window again.
+- **Publisher is now NutsoSix** (was Noizefield) in the plugin and the installer.
+  Plugin IDs are unchanged, so sets and automation keep working, and an upgrade
+  installs in place.
+- The sound and saved sessions are unchanged.
+
 ## 1.6.0 - 2026-12-21: REF SYS
 
 - **REFERENCE SYSTEM on the master.** The new **REF SYS ↗** chip opens a

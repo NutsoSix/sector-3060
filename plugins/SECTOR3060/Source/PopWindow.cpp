@@ -136,7 +136,8 @@ PopWindow::PopWindow (MPC3060AudioProcessorEditor& o, MPC3060AudioProcessor& p, 
         {
             // args[0]: "folder" or "disk". Answers the chosen path ("" if cancelled).
             const bool folder = args.size() < 1 || args[0].toString() == "folder";
-            chooser = std::make_unique<juce::FileChooser> (folder ? "Add a sample folder" : "Mount a sampler disk image",
+            if (chooser != nullptr && chooser->bringToFront()) { complete (juce::String()); return; }   // already open
+            chooser = std::make_unique<nativepopups::OwnedFileChooser> (folder ? "Add a sample folder" : "Mount a sampler disk image",
                                                           juce::File::getSpecialLocation (juce::File::userHomeDirectory),
                                                           folder ? juce::String()
                                                                  : juce::String ("*.iso;*.bin;*.img;*.ima;*.hfe;*.efe;*.ede;*.eda;*.gkh;*.out;*.s50;*.s55;*.s33;*.w30;*.krz;*"));

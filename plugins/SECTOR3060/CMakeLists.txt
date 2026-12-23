@@ -85,12 +85,12 @@ endif()
 # PLUGIN DEFINITION
 # ============================================
 juce_add_plugin(SECTOR3060
-    COMPANY_NAME "Noizefield"
+    COMPANY_NAME "NutsoSix"
     PLUGIN_MANUFACTURER_CODE Nfld
     PLUGIN_CODE S306
     FORMATS ${PLUGIN_FORMATS}
     PRODUCT_NAME "SECTOR 3060"
-    VERSION 1.6.0
+    VERSION 1.6.1
     DESCRIPTION "SECTOR 3060 - MPC 3060 drum sampler and sequencer merged with the SECTOR-9 legacy disk sampler engine"
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
@@ -269,4 +269,14 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Tests/SECTOR3060SeqSmoke.cpp")
     target_include_directories(SECTOR3060SeqSmoke PRIVATE $<TARGET_PROPERTY:SECTOR3060,INCLUDE_DIRECTORIES>)
     target_compile_definitions(SECTOR3060SeqSmoke PRIVATE $<TARGET_PROPERTY:SECTOR3060,COMPILE_DEFINITIONS>)
     target_link_libraries(SECTOR3060SeqSmoke PRIVATE SECTOR3060)
+endif()
+
+if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Tests/SECTOR3060UiHost.cpp")
+    # the real editor in a plain window, driven by Tests/ui_files_test.mjs
+    juce_add_console_app(SECTOR3060UiHost PRODUCT_NAME "SECTOR3060UiHost" NEEDS_WEBVIEW2 TRUE)
+    target_sources(SECTOR3060UiHost PRIVATE Tests/SECTOR3060UiHost.cpp $<TARGET_OBJECTS:SECTOR3060NamCore>)
+    target_compile_features(SECTOR3060UiHost PRIVATE cxx_std_20)
+    target_include_directories(SECTOR3060UiHost PRIVATE $<TARGET_PROPERTY:SECTOR3060,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(SECTOR3060UiHost PRIVATE $<TARGET_PROPERTY:SECTOR3060,COMPILE_DEFINITIONS>)
+    target_link_libraries(SECTOR3060UiHost PRIVATE SECTOR3060)
 endif()

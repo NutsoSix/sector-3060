@@ -15,13 +15,21 @@ program under a drum kit, from the same pads, sequencer and bus.
 
 ## Download
 
-Get **SECTOR3060-1.6.0-Windows-Setup.exe** from the
+Get **SECTOR3060-1.6.1-Windows-Setup.exe** from the
 [latest release](https://github.com/NutsoSix/sector-3060/releases/latest).
 It installs the VST3 instrument, the standalone app and the manuals. The full
 source is on the same page.
 
 Requirements: Windows 10/11 x64 and the Microsoft Edge WebView2 Runtime, which
 comes with current Windows.
+
+## New in 1.6.1: file windows open in front
+
+- **Fixed:** file windows (samples, programs, NAM models, disk images, folders) now belong to the window they were
+  opened from and come to the front. Before, one could open behind the DAW,
+  and the plugin then looked frozen.
+- A second click on the button shows the open file window again.
+- The sound and saved sessions are unchanged.
 
 ## New in 1.6.0: REF SYS
 

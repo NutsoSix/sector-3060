@@ -2,6 +2,9 @@
 // (https://github.com/NutsoSix/sector9, commit 81f2776); same owner. Changes: file
 // names, the BinaryData namespace (S9BinaryData), no plugin entry point.
 #include "S9Editor.h"
+#include "../NativePopups.h"   // file windows stay above the DAW
+#undef near                                             // windows.h defines these two words
+#undef far
 #include "S9BuildInfo.h"
 #include "Chop.h"
 #include "Stretch.h"
@@ -288,9 +291,10 @@ void mountFiles (Shared& sh, const juce::StringArray& files, bool fromCrate = fa
     }, fromCrate);
 }
 
-void chooseImages (Shared& sh, std::unique_ptr<juce::FileChooser>& chooser)
+void chooseImages (Shared& sh, std::unique_ptr<nativepopups::OwnedFileChooser>& chooser)
 {
-    chooser = std::make_unique<juce::FileChooser> ("Mount sampler disk images", juce::File(),
+    if (chooser != nullptr && chooser->bringToFront()) return;
+    chooser = std::make_unique<nativepopups::OwnedFileChooser> ("Mount sampler disk images", juce::File(),
                                                    "*.iso;*.bin;*.img;*.efe;*.ede;*.eda;*.out;*.s50;*.s55;*.s33;*.w30;*.hfe;*.adg;*.adv;*.als;*.alc;*");
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
                             | juce::FileBrowserComponent::canSelectMultipleItems,
@@ -310,7 +314,7 @@ struct Browser : Panel, juce::ListBoxModel
     Shared& sh;
     juce::ListBox list { {}, this };
     juce::TextButton mountB { "MOUNT" }, wavB { "LOAD WAVS" }, toPadB { "-> PAD" };
-    std::unique_ptr<juce::FileChooser> chooser;
+    std::unique_ptr<nativepopups::OwnedFileChooser> chooser;
     std::set<const disk::Image*> open;
     struct Row { const disk::Image* img; int sample; };
     std::vector<Row> rows;
@@ -325,7 +329,8 @@ struct Browser : Panel, juce::ListBoxModel
         mountB.onClick = [this] { chooseImages (sh, chooser); };
         wavB.onClick = [this]
         {
-            chooser = std::make_unique<juce::FileChooser> ("Folder of WAVs (the first 16 load onto the pads)");
+            if (chooser != nullptr && chooser->bringToFront()) return;
+            chooser = std::make_unique<nativepopups::OwnedFileChooser> ("Folder of WAVs (the first 16 load onto the pads)");
             chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
                                   [this] (const juce::FileChooser& fc)
                                   {
@@ -436,7 +441,7 @@ struct PadWave : Panel
     Shared& sh;
     Waveform wave;
     juce::TextButton playB { "AUDITION PAD" }, clearB { "CLEAR PAD" }, loopB { "LOOP: FWD" }, undoB { "UNDO" }, locateB { "LOCATE FOLDER..." };
-    std::unique_ptr<juce::FileChooser> chooser;
+    std::unique_ptr<nativepopups::OwnedFileChooser> chooser;
     int dragEdge = -1;            // 0 start, 1 end, 2 new loop
     float anchor = 0.0f;
 
@@ -459,10 +464,11 @@ struct PadWave : Panel
         wave.onMouse = [this] (const juce::MouseEvent&, float f, int phase) { mouse (f, phase); };
         refresh();
     }
-    static void locate (Shared& sh, std::unique_ptr<juce::FileChooser>& chooser)
+    static void locate (Shared& sh, std::unique_ptr<nativepopups::OwnedFileChooser>& chooser)
     {
         const auto first = [&] { for (int p = 0; p < Sector9Processor::numPads; ++p) if (sh.proc.missingOrigin (p).isNotEmpty()) return sh.proc.missingOrigin (p); return juce::String(); }();
-        chooser = std::make_unique<juce::FileChooser> ("Where are the missing files? (subfolders are searched too)",
+        if (chooser != nullptr && chooser->bringToFront()) return;
+        chooser = std::make_unique<nativepopups::OwnedFileChooser> ("Where are the missing files? (subfolders are searched too)",
                                                        Sector9Processor::originFile (first).getParentDirectory());
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [&sh] (const juce::FileChooser& fc)
         {
@@ -979,7 +985,7 @@ struct LibraryPage : juce::Component, juce::TableListBoxModel
     juce::AudioBuffer<float> previewAudio;
     juce::TextButton auditionB { "> AUDITION" }, autoB { "AUTO" }, stopB { "STOP" }, loadB { "LOAD TO PAD" }, folderB { "LOAD FOLDER -> PADS 1-16" },
                      zoneB { "+ ZONE IN LAYERS" };
-    std::unique_ptr<juce::FileChooser> chooser;
+    std::unique_ptr<nativepopups::OwnedFileChooser> chooser;
 
     struct Row { const disk::Image* img; int sample; int program = -1; };   // program >= 0: a program row
     std::vector<Row> rows;
@@ -2977,7 +2983,7 @@ struct PrefsPage : juce::Component, juce::ListBoxModel
     juce::TextButton addB { "+ ADD FOLDER" }, removeB { "REMOVE" }, rescanB { "RESCAN ALL" }, autoB { "MOUNT CRATES ON OPEN" },
                      printFolderB { "CHANGE FOLDER" }, resetB { "RESET ALL PREFS" };
     juce::ComboBox machineBox;
-    std::unique_ptr<juce::FileChooser> chooser;
+    std::unique_ptr<nativepopups::OwnedFileChooser> chooser;
 
     explicit PrefsPage (Shared& s) : sh (s)
     {
@@ -2997,7 +3003,8 @@ struct PrefsPage : juce::Component, juce::ListBoxModel
         autoB.onClick = [this] { Prefs::get().setMountCratesOnOpen (autoB.getToggleState()); };
         addB.onClick = [this]
         {
-            chooser = std::make_unique<juce::FileChooser> ("Add a crate folder (its disk images mount in the library)");
+            if (chooser != nullptr && chooser->bringToFront()) return;
+            chooser = std::make_unique<nativepopups::OwnedFileChooser> ("Add a crate folder (its disk images mount in the library)");
             chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [this] (const juce::FileChooser& fc)
             {
                 if (fc.getResult() == juce::File()) return;
@@ -3018,7 +3025,8 @@ struct PrefsPage : juce::Component, juce::ListBoxModel
         rescanB.onClick = [this] { mountCrates (sh); };
         printFolderB.onClick = [this]
         {
-            chooser = std::make_unique<juce::FileChooser> ("Folder for printed WAVs", Prefs::get().printFolder (Sector9Processor::defaultPrintFolder()));
+            if (chooser != nullptr && chooser->bringToFront()) return;
+            chooser = std::make_unique<nativepopups::OwnedFileChooser> ("Folder for printed WAVs", Prefs::get().printFolder (Sector9Processor::defaultPrintFolder()));
             chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [this] (const juce::FileChooser& fc)
             {
                 if (fc.getResult() != juce::File()) { Prefs::get().setPrintFolder (fc.getResult()); repaint(); }

@@ -1,6 +1,6 @@
 # SECTOR 3060 — User Manual
 
-Version 1.6.0 (MPC 3060 1.6.0 + SECTOR-9 0.3.1) · Windows VST3 + Standalone · Built with Audio Plugin
+Version 1.6.1 (MPC 3060 1.6.0 + SECTOR-9 0.3.1) · Windows VST3 + Standalone · Built with Audio Plugin
 Coder (APC)
 
 SECTOR 3060 is a vintage-style drum sampler: 16 pads × 4 banks, a switchable
@@ -24,7 +24,7 @@ Akai Professional.
 
 ### Installer
 
-Run `SECTOR3060-1.6.0-Windows-Setup.exe` and follow the prompts. The installer
+Run `SECTOR3060-1.6.1-Windows-Setup.exe` and follow the prompts. The installer
 offers these components:
 
 | Component | What it installs | Default location |
@@ -785,4 +785,4 @@ SECTOR 3060 is free software under the GNU Affero General Public License v3
 https://github.com/NutsoSix/sector-3060. Third-party components and their
 licenses: `THIRD_PARTY_LICENSES.md`.
 
-© 2026 Noizefield — https://noizefield.com
+© 2026 NutsoSix — https://github.com/NutsoSix/sector-3060

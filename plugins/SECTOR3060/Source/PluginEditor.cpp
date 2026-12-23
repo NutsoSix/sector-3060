@@ -493,14 +493,17 @@ juce::var MPC3060AudioProcessorEditor::startDragMidi (int seqIndex, int track, b
 void MPC3060AudioProcessorEditor::chooseSampleForProgramPad (int program, int pad)
 {
     if (fileChooserOpen)
+    {
+        if (fileChooser != nullptr) fileChooser->bringToFront();
         return;
+    }
 
     fileChooserOpen = true;
 
     if (! lastSampleDir.isDirectory())
         lastSampleDir = juce::File::getSpecialLocation (juce::File::userMusicDirectory);
 
-    fileChooser = std::make_unique<juce::FileChooser> ("Assign a sample to the pad", lastSampleDir,
+    fileChooser = std::make_unique<nativepopups::OwnedFileChooser> ("Assign a sample to the pad", lastSampleDir,
                                                        "*.wav;*.aif;*.aiff;*.flac;*.ogg");
 
     juce::Component::SafePointer<MPC3060AudioProcessorEditor> safeThis (this);
@@ -527,7 +530,10 @@ void MPC3060AudioProcessorEditor::chooseSampleForProgramPad (int program, int pa
 void MPC3060AudioProcessorEditor::chooseProgramFile (int program)
 {
     if (fileChooserOpen)
+    {
+        if (fileChooser != nullptr) fileChooser->bringToFront();
         return;
+    }
 
     fileChooserOpen = true;
 
@@ -536,7 +542,7 @@ void MPC3060AudioProcessorEditor::chooseProgramFile (int program)
     if (! dir.isDirectory())
         dir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
 
-    fileChooser = std::make_unique<juce::FileChooser> ("Load a program", dir, "*.mpcprog");
+    fileChooser = std::make_unique<nativepopups::OwnedFileChooser> ("Load a program", dir, "*.mpcprog");
 
     juce::Component::SafePointer<MPC3060AudioProcessorEditor> safeThis (this);
 
@@ -600,7 +606,10 @@ void MPC3060AudioProcessorEditor::showImportError (const juce::String& message)
 void MPC3060AudioProcessorEditor::chooseSampleForPad (int pad)
 {
     if (fileChooserOpen)
+    {
+        if (fileChooser != nullptr) fileChooser->bringToFront();
         return;
+    }
 
     fileChooserOpen = true;
 
@@ -613,7 +622,7 @@ void MPC3060AudioProcessorEditor::chooseSampleForPad (int pad)
     if (! lastSampleDir.isDirectory())
         lastSampleDir = juce::File::getSpecialLocation (juce::File::userHomeDirectory);
 
-    fileChooser = std::make_unique<juce::FileChooser> ("Import a drum sample",
+    fileChooser = std::make_unique<nativepopups::OwnedFileChooser> ("Import a drum sample",
                                                        lastSampleDir,
                                                        "*.wav;*.aif;*.aiff;*.flac;*.ogg");
 
@@ -726,7 +735,10 @@ juce::var MPC3060AudioProcessorEditor::startDragToDaw (const juce::String& kind,
 void MPC3060AudioProcessorEditor::chooseNamModel()
 {
     if (fileChooserOpen)
+    {
+        if (fileChooser != nullptr) fileChooser->bringToFront();
         return;
+    }
 
     fileChooserOpen = true;
 
@@ -737,7 +749,7 @@ void MPC3060AudioProcessorEditor::chooseNamModel()
     if (! startDir.isDirectory())
         startDir = juce::File::getSpecialLocation (juce::File::userHomeDirectory);
 
-    fileChooser = std::make_unique<juce::FileChooser> ("Load a NAM model", startDir, "*.nam");
+    fileChooser = std::make_unique<nativepopups::OwnedFileChooser> ("Load a NAM model", startDir, "*.nam");
 
     juce::Component::SafePointer<MPC3060AudioProcessorEditor> safeThis (this);
 

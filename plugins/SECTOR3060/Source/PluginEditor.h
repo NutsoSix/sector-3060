@@ -6,6 +6,7 @@
 #include <optional>
 
 #include "PluginProcessor.h"
+#include "NativePopups.h"   // file windows stay above the DAW
 #include "PopWindow.h"
 #include "S9Host.h"
 #include "RefSysWindow.h"
@@ -90,7 +91,7 @@ private:
     std::unique_ptr<juce::WebSliderParameterAttachment>   matrixAmountAttachment;
 
     // ---- file choosers ------------------------------------------------------
-    std::unique_ptr<juce::FileChooser> fileChooser;
+    std::unique_ptr<nativepopups::OwnedFileChooser> fileChooser;
     juce::File lastSampleDir;
     bool fileChooserOpen = false;
     bool dragInProgress = false;

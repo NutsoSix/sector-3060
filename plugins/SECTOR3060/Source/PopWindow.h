@@ -3,6 +3,7 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 
 #include <optional>
+#include "NativePopups.h"   // file windows stay above the DAW
 
 class MPC3060AudioProcessor;
 class MPC3060AudioProcessorEditor;
@@ -37,7 +38,7 @@ private:
     MPC3060AudioProcessor& processor;
     juce::String page;
     std::unique_ptr<juce::WebBrowserComponent> web;
-    std::unique_ptr<juce::FileChooser> chooser;
+    std::unique_ptr<nativepopups::OwnedFileChooser> chooser;
     bool ready = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PopWindow)
