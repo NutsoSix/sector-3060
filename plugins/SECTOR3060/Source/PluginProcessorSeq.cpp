@@ -1498,9 +1498,11 @@ juce::var MPC3060AudioProcessor::loadLiveKit (LiveKit kit, int program, int star
         fileOf[key] = f;
     }
 
-    auto adjustFor = [] (const LiveSample& p)
+    const auto knobs = mpc::snapshot (params);
+
+    auto adjustFor = [knobs] (const LiveSample& p)
     {
-        return [p] (PadSnapshot& ps)
+        return [p, knobs] (PadSnapshot& ps)
         {
             if (p.name.isNotEmpty())
                 ps.setName (p.name.toUpperCase().substring (0, 31));
@@ -1515,6 +1517,7 @@ juce::var MPC3060AudioProcessor::loadLiveKit (LiveKit kit, int program, int star
             // v1.5.0: the device's amp envelope, as a disk zone's (dsp/DiskEnvelope.h).
             mpc::applyPadEnvelope (mpc::padEnvelopeFromSeconds (p.envAttack, p.envHold, p.envDecay,
                                                                 p.envSustain, p.envRelease), ps);
+            mpc::stampDecay (ps, knobs);
         };
     };
 

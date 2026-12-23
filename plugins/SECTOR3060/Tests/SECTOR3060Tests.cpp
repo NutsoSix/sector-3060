@@ -6,6 +6,7 @@
 
 #include "dsp/BusStages.h"
 #include "dsp/Params.h"
+#include "dsp/PadRig.h"
 #include "dsp/SampleStore.h"
 #include "dsp/NamMatrix.h"
 #include "dsp/Voice.h"
@@ -955,6 +956,152 @@ void testFormantStability()
     const auto tilted = renderVoice (a.get(), 1.0f, 0.0f, 12.0f);
     check (std::abs (flat.sumAbs - tilted.sumAbs) > 1.0f,
            "formant changes the rendered signal");
+}
+
+/* v1.7: the envelope moves, the pitch does not. A 110 Hz buzz through one
+   resonance at 1 kHz: the strongest harmonic must follow the knob. */
+void testFormantShift()
+{
+    mpc::SampleData s;
+    s.sourceRate = kTestRate;
+    s.lengthSeconds = 1.0;
+    const int n = (int) kTestRate;
+    s.buffer.setSize (1, n);
+    for (int i = 0; i < n; ++i)
+    {
+        double v = 0.0;
+        for (int h = 1; h * 110 < 8000; ++h)
+            v += (0.03 + std::exp (-std::pow ((h * 110.0 - 1000.0) / 200.0, 2.0)))
+                 * std::sin (juce::MathConstants<double>::twoPi * 110.0 * h * i / kTestRate);
+        s.buffer.setSample (0, i, (float) (0.1 * v));
+    }
+    mpc::computePeaks (s);
+
+    auto peakHz = [] (const RenderResult& r)     // strongest harmonic of 110 Hz, 330 Hz up
+    {
+        double best = 0.0, at = 0.0;
+        const int from = (int) (0.3 * kTestRate), len = (int) (0.4 * kTestRate);
+        for (int h = 3; h * 110 < 6000; ++h)
+        {
+            double re = 0.0, im = 0.0;
+            for (int i = 0; i < len; ++i)
+            {
+                const double a = juce::MathConstants<double>::twoPi * 110.0 * h * i / kTestRate;
+                re += r.signal[(size_t) (from + i)] * std::cos (a);
+                im += r.signal[(size_t) (from + i)] * std::sin (a);
+            }
+            if (re * re + im * im > best) { best = re * re + im * im; at = h * 110.0; }
+        }
+        return at;
+    };
+    auto rms = [] (const RenderResult& r) { double e = 0.0; for (float v : r.signal) e += (double) v * v; return std::sqrt (e / (double) juce::jmax ((size_t) 1, r.signal.size())); };
+    auto db = [] (double a, double b) { return 20.0 * std::log10 (juce::jmax (1.0e-9, a) / juce::jmax (1.0e-9, b)); };
+
+    const auto flat = renderVoice (&s, 1.0f, 0.0f, 0.0f);
+    const auto up = renderVoice (&s, 1.0f, 0.0f, 7.0f);
+    const auto down = renderVoice (&s, 1.0f, 0.0f, -7.0f);
+    const double f0 = peakHz (flat), f1 = peakHz (up), f2 = peakHz (down);
+    std::cout << "  formant peak: flat " << f0 << " Hz, +7 st " << f1 << " Hz, -7 st " << f2 << " Hz; level "
+              << db (rms (up), rms (flat)) << " / " << db (rms (down), rms (flat)) << " dB\n";
+    check (std::abs (f0 - 990.0) < 120.0, "formant 0 st leaves the resonance where it is");
+    check (f1 > 1250.0 && f1 < 1800.0, "formant +7 st moves the resonance up by about a fifth");
+    check (f2 > 500.0 && f2 < 800.0, "formant -7 st moves the resonance down by about a fifth");
+    check (std::abs (db (rms (up), rms (flat))) < 2.0 && std::abs (db (rms (down), rms (flat))) < 2.0,
+           "formant keeps the level");
+    check (up.samples == flat.samples && down.samples == flat.samples, "formant keeps the length");
+
+    // Factory drums answer it too, from the first sample, and stay clean.
+    for (int type = 0; type < 4; ++type)
+        for (float st : { -12.0f, 12.0f })
+        {
+            const auto a = renderVoice (nullptr, 1.0f, 0.0f, 0.0f, 2.0, 380.0f, type);
+            const auto b = renderVoice (nullptr, 1.0f, 0.0f, st, 2.0, 380.0f, type);
+            double d = 0.0, e = 1.0e-9;
+            for (size_t i = 0; i < a.signal.size() && i < b.signal.size(); ++i)
+            { d += std::pow (a.signal[i] - b.signal[i], 2.0); e += (double) a.signal[i] * a.signal[i]; }
+            const auto tag = "factory voice " + std::to_string (type) + " formant " + std::to_string ((int) st);
+            std::cout << "  " << tag << ": change " << std::sqrt (d / e) << ", level " << db (rms (b), rms (a)) << " dB, peak " << a.peak << " -> " << b.peak << "\n";
+            check (b.finite && b.peak < 3.0f, tag + " stays clean");
+            check (std::sqrt (d / e) > 0.15, tag + " is audible");
+            check (std::abs (db (rms (b), rms (a))) < 4.0, tag + " keeps the level");
+        }
+
+    // Turned while the pad sounds, and back to 0: no click, no NaN.
+    {
+        mpc::Voice v;
+        mpc::VoiceTrigger t;
+        t.decayMs = 8000.0f; t.sustain = 1.0f; t.punch = 0.0f; t.sample = &s; t.followLive = true;
+        v.trigger (t, kTestRate);
+        mpc::RenderContext ctx;
+        ctx.sampleRate = kTestRate; ctx.clockHz = 44100.0; ctx.zohRead = false;
+        float last = 0.0f, step = 0.0f, flatStep = 0.0f;
+        bool finite = true;
+        for (int i = 0; i < 40000 && v.active; ++i)
+        {
+            if (i % 256 == 0)
+            {
+                v.setLive (0.0f, i < 8000 ? 0.0f : i < 24000 ? (float) (i - 8000) / 1600.0f : 0.0f, 0.0f, 1.0f);
+                v.prepareBlock (ctx);
+            }
+            float l = 0.0f, r = 0.0f;
+            v.render (ctx, l, r);
+            finite = finite && std::isfinite (l);
+            if (i > 100) (i < 8000 ? flatStep : step) = juce::jmax (i < 8000 ? flatStep : step, std::abs (l - last));
+            last = l;
+        }
+        check (finite && step < flatStep * 3.0f, "formant can be turned while a pad sounds without a click");
+    }
+}
+
+/* v1.7: a captured pad adds the turn of the main knobs to its own values. */
+void testPadRig()
+{
+    mpc::Params g;
+    g.tuning = 2.0f; g.formant = 1.0f; g.punch = 50.0f; g.decayMs = 400.0f; g.timestretch = 100.0f;
+    mpc::applyMatrixRouting (g, 1, 0.0f);
+
+    mpc::PadSnapshot ps;
+    ps.elasticMemory = true;
+    ps.pitchSemis = -3.0f; ps.formantSemis = 4.0f; ps.punch = 80.0f; ps.decayMs = 200.0f; ps.stretchRatio = 1.5f;
+    ps.matrixDest = 1;
+    for (auto& a : ps.matrixAmounts) a = 0.0f;
+    mpc::stampRig (ps, g);
+
+    auto p = mpc::padParams (ps, g);
+    check (closeTo (p.tuning, -3.0f, 1.0e-4f) && closeTo (p.formant, 4.0f, 1.0e-4f) && closeTo (p.punch, 80.0f, 1.0e-4f)
+           && closeTo (p.decayMs, 200.0f, 1.0e-2f) && closeTo (p.stretchRatio, 1.5f, 1.0e-4f),
+           "captured pad: untouched knobs play the captured values");
+
+    g.tuning = 5.0f; g.formant = -2.0f; g.punch = 40.0f; g.decayMs = 800.0f; g.timestretch = 200.0f;
+    mpc::applyMatrixRouting (g, 1, 0.0f);
+    p = mpc::padParams (ps, g);
+    check (closeTo (p.tuning, 0.0f, 1.0e-4f) && closeTo (p.formant, 1.0f, 1.0e-4f) && closeTo (p.punch, 70.0f, 1.0e-4f)
+           && closeTo (p.decayMs, 400.0f, 1.0e-2f) && closeTo (p.stretchRatio, 3.0f, 1.0e-4f),
+           "captured pad: a turned knob turns the pad by as much");
+
+    mpc::applyMatrixRouting (g, 1, 50.0f);
+    check (mpc::padParams (ps, g).formantEffective > 5.0f, "captured pad: the matrix amount knob reaches it");
+    mpc::applyMatrixRouting (g, 3, 100.0f);
+    check (mpc::padParams (ps, g).pitchSemis > 11.0f, "captured pad: a newly picked matrix target plays");
+
+    ps.elasticMemory = false;
+    check (closeTo (mpc::padParams (ps, g).tuning, 5.0f, 1.0e-6f), "a pad without capture plays the main knobs");
+}
+
+/* v1.7: COMPANDING is audible, 55 % is the old sound. */
+void testCompandTone()
+{
+    mpc::StorageWord a, b;
+    a.set (12, 55.0f);
+    b.set (12, 55.0f); b.setTone (55.0f);
+    bool same = true;
+    for (int i = -100; i <= 100; ++i) same = same && a ((float) i / 100.0f) == b ((float) i / 100.0f);
+    check (same, "companding 55 % is unchanged");
+
+    auto gain = [] (float pct, float x) { mpc::StorageWord w; w.set (12, pct); w.setTone (pct); return 20.0f * std::log10 (std::abs (w (x)) / std::abs (x)); };
+    std::cout << "  companding at -40 dB: 0 % " << gain (0.0f, 0.01f) << " dB, 100 % " << gain (100.0f, -0.01f) << " dB\n";
+    check (gain (100.0f, -0.01f) > 6.0f && gain (0.0f, 0.01f) < -4.0f, "companding lifts or drops the quiet part of a hit");
+    check (std::abs (gain (100.0f, 1.0f)) < 0.1f && std::abs (gain (0.0f, -1.0f)) < 0.1f, "companding keeps full level");
 }
 
 /* ------------------------------------------------------------- punch shaper */
@@ -2868,6 +3015,9 @@ int main()
     testVoicePitchAndStretch();
     testElasticWarp();
     testFormantStability();
+    testFormantShift();
+    testPadRig();
+    testCompandTone();
     testPunch();
     testPadStateStore();
     testSampleArena();

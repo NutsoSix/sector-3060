@@ -1,5 +1,6 @@
 #pragma once
 
+#include "FormantLpc.h"
 #include "SampleStore.h"
 #include "Storage.h"
 
@@ -124,7 +125,7 @@ struct VoiceTrigger
     float punch = 65.0f;
     float velocityCurve = 0.35f;
     float stretchRatio = 1.0f;     // 0.25 … 3, 1 = untouched
-    float formantSemis = 0.0f;     // ±12 st, body tilt (approximation, see below)
+    float formantSemis = 0.0f;     // ±12 st, moves the spectral envelope (FormantLpc.h)
     const SampleData* sample = nullptr;
 
     /* v1.5.0: separate output (0 = main, 1 … 8 = OUT 2 … 9) and the 16 LEVELS
@@ -264,17 +265,13 @@ public:
             grainOutputLength = 1.0;
         }
 
-        /* Formant: a time-domain sampler cannot move a spectral envelope, so
-           this is a resonant body tilt around ~900 Hz. Positive semitones lean
-           the peak up and emphasise it, negative ones drop and hollow it out.
-           It is audible and repeatable, but it is not formant preservation. */
-        setFormant (t.formantSemis);
-        formantSvf.reset();
+        formant.reset();
+        formant.setShift (t.formantSemis);
     }
 
-    /* Block rate, before prepareBlock(): a pad without captured memory follows
-       the live knobs / matrix while it plays. Captured pads own their values. */
-    void setLive (float pitchSemis, float formant, float punch, float stretchRatio) noexcept
+    /* Block rate, before prepareBlock(): the pad follows the live knobs /
+       matrix while it plays (a captured pad: its own values plus the knobs' turn). */
+    void setLive (float pitchSemis, float formantSemis, float punch, float stretchRatio) noexcept
     {
         if (! active || ! followLive)
             return;
@@ -282,7 +279,7 @@ public:
         basePitchRatio = std::pow (2.0f, juce::jlimit (-36.0f, 36.0f,
                                        juce::jlimit (-36.0f, 36.0f, pitchSemis) + padTuning) / 12.0f);
         punchAmount = juce::jlimit (0.0f, 1.0f, punch / 100.0f);
-        setFormant (formant);
+        formant.setShift (formantSemis);
 
         if (sample == nullptr || ! clockReady)
             return;
@@ -358,6 +355,7 @@ public:
         const float sr = (float) juce::jmax (8000.0, ctx.sampleRate);
 
         store.set (ctx.storeBits, ctx.compandPct);
+        store.setTone (ctx.storeBits > 0 && ctx.zohRead ? ctx.compandPct : 55.0f);
         machine = ctx.storeBits > 0;
         interpolateHold = ! ctx.zohRead;
         synthHold = (float) juce::jlimit (0.05, 64.0,
@@ -399,15 +397,6 @@ public:
         hostRate = sr;
         hpCoef = juce::jlimit (0.0005f, 0.5f, 900.0f / sr);
 
-        // formant tilt coefficients (block rate — tan() has no business in a
-        // per-sample path)
-        {
-            const float g = std::tan (juce::MathConstants<float>::pi * formantFc / sr);
-            const float k = 1.0f / 1.2f;
-            formantA1 = 1.0f / (1.0f + g * (g + k));
-            formantA2 = g * formantA1;
-            formantA3 = g * formantA2;
-        }
     }
 
     void render (const RenderContext& ctx, float& outL, float& outR) noexcept
@@ -466,6 +455,43 @@ public:
                 return;
         }
 
+        float mono = formant.process (renderSource(), (double) hostRate, [this] (float* out, int n) noexcept
+        {
+            // The hit's own next samples, played by a copy of this voice.
+            Voice look (*this);
+            for (int i = 0; i < n; ++i)
+            {
+                ++look.sampleAge;
+                out[i] = look.active ? look.renderSource() : 0.0f;
+            }
+        });
+
+        if (lpOn)
+        {
+            lpState1 += lpCoef * (mono - lpState1);
+            lpState2 += lpCoef * (lpState1 - lpState2);
+            mono = lpState2;
+        }
+
+        // Transient shaper: boost the leading edge of the hit. A steady tone
+        // has fast == slow and stays untouched; a drum attack is lifted.
+        const float level = std::abs (mono);
+        punchFast = punchFast * punchFastCoef + level * (1.0f - punchFastCoef);
+        punchSlow = punchSlow * punchSlowCoef + level * (1.0f - punchSlowCoef);
+        const float transient = juce::jlimit (0.0f, 1.5f,
+            (punchFast + 1.0e-5f) / (punchSlow + 1.0e-5f) - 1.0f);
+        const float punchGain = 1.0f + punchAmount * 1.5f * transient;
+
+        const float amp = env * punchGain;
+        outL += mono * amp * panL;
+        outR += mono * amp * panR;
+    }
+
+private:
+    /* The dry source of the hit (sample, grains or factory drum) with its 2 ms
+       trims; ends the voice when the source has run out. */
+    float renderSource() noexcept
+    {
         float mono = 0.0f;
 
         if (sample != nullptr && clockReady && granular)
@@ -548,39 +574,7 @@ public:
             }
         }
 
-        if (lpOn)
-        {
-            lpState1 += lpCoef * (mono - lpState1);
-            lpState2 += lpCoef * (lpState1 - lpState2);
-            mono = lpState2;
-        }
-
-        /* Formant tilt (approximate — see the note in trigger()). */
-        if (std::abs (formantGain) > 0.005f)
-            mono = applyFormant (mono);
-
-        // Transient shaper: boost the leading edge of the hit. A steady tone
-        // has fast == slow and stays untouched; a drum attack is lifted.
-        const float level = std::abs (mono);
-        punchFast = punchFast * punchFastCoef + level * (1.0f - punchFastCoef);
-        punchSlow = punchSlow * punchSlowCoef + level * (1.0f - punchSlowCoef);
-        const float transient = juce::jlimit (0.0f, 1.5f,
-            (punchFast + 1.0e-5f) / (punchSlow + 1.0e-5f) - 1.0f);
-        const float punchGain = 1.0f + punchAmount * 1.5f * transient;
-
-        const float amp = env * punchGain;
-        outL += mono * amp * panL;
-        outR += mono * amp * panR;
-    }
-
-private:
-    /* Formant target; coefficients are rebuilt in prepareBlock(). */
-    void setFormant (float semis) noexcept
-    {
-        formantSemis = juce::jlimit (-12.0f, 12.0f, semis);
-        formantGain = juce::jlimit (-0.75f, 0.75f, formantSemis / 12.0f);
-        formantFc = juce::jlimit (180.0f, 5200.0f,
-                                 900.0f * std::pow (2.0f, formantSemis / 12.0f));
+        return mono;
     }
 
     /* Builds a monotonic source->output map from the pad's warp pins. Pins are
@@ -724,18 +718,6 @@ private:
         return young * w + old * (1.0f - w);
     }
 
-    /* TPT state-variable band-pass used as a body/formant tilt. */
-    float applyFormant (float x) noexcept
-    {
-        const float v3 = x - formantSvf.ic2;
-        const float v1 = formantA1 * formantSvf.ic1 + formantA2 * v3;
-        const float v2 = formantSvf.ic2 + formantA2 * formantSvf.ic1 + formantA3 * v3;
-
-        formantSvf.ic1 = 2.0f * v1 - formantSvf.ic1;
-        formantSvf.ic2 = 2.0f * v2 - formantSvf.ic2;
-
-        return x + formantGain * v1 * 1.6f;
-    }
     enum class Stage { Off, Attack, Decay, Sustain, Release };
 
     float readZoh (double pos) const noexcept
@@ -914,17 +896,11 @@ private:
     float warpSource[kMaxMarkers] {};
     float warpTarget[kMaxMarkers] {};
 
-    // formant tilt
-    float formantSemis = 0.0f;
-    float formantGain = 0.0f;
+    FormantLpc formant;
     bool  lpOn = false;
     float lpCoef = 1.0f;
     float lpState1 = 0.0f;
     float lpState2 = 0.0f;
-    float formantFc = 900.0f;
-    float formantA1 = 0.0f, formantA2 = 0.0f, formantA3 = 0.0f;
-    struct SvfState { float ic1 = 0.0f, ic2 = 0.0f; void reset() noexcept { ic1 = ic2 = 0.0f; } };
-    SvfState formantSvf;
     float phase = 0.0f;
     float phase2 = 0.0f;
     float noiseLp = 0.0f;

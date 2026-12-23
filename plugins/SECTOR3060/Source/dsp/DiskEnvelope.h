@@ -61,6 +61,9 @@ inline void applyPadEnvelope (const PadEnvelope& e, PadSnapshot& ps) noexcept
     ps.envReleaseMs = e.releaseMs;
     ps.ownDecay = e.ownDecay;
     if (e.ownDecay)
+    {
         ps.decayMs = e.decayMs;
+        ps.refDecayMs = 0.0f;   // the caller stamps the DECAY knob (PadRig.h)
+    }
 }
 } // namespace mpc

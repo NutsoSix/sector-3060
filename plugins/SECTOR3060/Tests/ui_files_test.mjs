@@ -4,12 +4,24 @@
 import { spawn } from 'node:child_process';
 const [exe, port = '9335'] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const host = spawn(exe, ['45'], { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` } });
+// Its own temp folder: the plugin keeps its WebView2 profile there, and a DAW with the
+// plugin open holds the usual one.
+const { mkdtempSync, rmSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
+const own = mkdtempSync(join(tmpdir(), 'uitest-'));
+process.on('exit', () => { try { rmSync(own, { recursive: true, force: true }); } catch {} });
+const host = spawn(exe, ['45'], { env: { ...process.env, TEMP: own, TMP: own, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` } });
 let last = ''; const out = [];
 host.stdout.on('data', d => { for (const l of String(d).split(/\r?\n/)) if (l) { last = l; out.push(l); } });
 const exited = new Promise(r => host.on('exit', r));
 let fails = 0;
 const check = (ok, what) => { console.log((ok ? '  PASS  ' : '  FAIL  ') + what + (ok ? '' : '   <- ' + last)); if (!ok) fails++; };
+// The plugin embeds the generated pages: they must hold the current scripts.
+{
+  const { readFileSync } = await import('node:fs');
+  const ui = f => readFileSync(new URL('../Source/ui/' + f, import.meta.url), 'utf8').replace(/\r\n/g, '\n').trim();
+  check(ui('public/index.html').includes(ui('app.js')), 'index.html holds the current app.js');
+  check(ui('public/pop.html').includes(ui('pop.js')), 'pop.html holds the current pop.js');
+}
 const until = async (f, ms = 6000) => { for (let t = 0; t < ms; t += 100) { if (await f()) return true; await sleep(100); } return false; };
 
 let page;

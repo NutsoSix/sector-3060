@@ -1,6 +1,6 @@
 # SECTOR 3060 — User Manual
 
-Version 1.6.1 (MPC 3060 1.6.0 + SECTOR-9 0.3.1) · Windows VST3 + Standalone · Built with Audio Plugin
+Version 1.7.0 (MPC 3060 1.6.0 + SECTOR-9 0.3.1) · Windows VST3 + Standalone · Built with Audio Plugin
 Coder (APC)
 
 SECTOR 3060 is a vintage-style drum sampler: 16 pads × 4 banks, a switchable
@@ -24,7 +24,7 @@ Akai Professional.
 
 ### Installer
 
-Run `SECTOR3060-1.6.1-Windows-Setup.exe` and follow the prompts. The installer
+Run `SECTOR3060-1.7.0-Windows-Setup.exe` and follow the prompts. The installer
 offers these components:
 
 | Component | What it installs | Default location |
@@ -115,7 +115,7 @@ defaults are exact; the IDs are the stable VST3 parameter IDs.
 | Engine Mode | `engine_mode` | MPC 60 / MPC 3000 | MPC 60 | MPC 60 = 12-bit µ-law, 40 kHz nominal; MPC 3000 = 16-bit linear, 44.1 kHz nominal. Selecting a mode re-seats the DAC clock to the engine nominal. |
 | DAC Sample Rate Clock | `master_clock` | 8 000 – 48 000 Hz (250 Hz steps) | 40 000 Hz | Changes both the playback rate and the zero-order-hold stair-step rate. |
 | Analog Input Drive | `drive` | 0.0 – 20.0 dB | 6.0 dB | Pre-gain into the saturator; clearly nonlinear above ~8 dB. |
-| AD7548 Companding | `compand` | 0 – 100 % | 55 % | Depth of µ-law compression before quantisation. 0 % = linear. |
+| AD7548 Companding | `compand` | 0 – 100 % | 55 % | 55 % is the stock machine. Above it the quiet part of a hit comes up (thicker), below it the quiet part drops (drier). MPC 60 engine only. |
 | DAC Clock Jitter | `dac_jitter` | 0 – 100 % | 12 % | Clock/rail ripple. Limited to ±1 % of the hold interval, so pitch does not drift at 100 %. |
 | Lowpass Cutoff | `filter_cutoff` | 1 000 – 20 000 Hz | 14 000 Hz | Logarithmic 2-pole resonant lowpass. |
 | Filter Resonance | `resonance` | 0.5 – 10.0 Q | 2.5 | Does not self-oscillate. |
@@ -123,7 +123,7 @@ defaults are exact; the IDs are the stable VST3 parameter IDs.
 | Pad Pitch Tuning | `tuning` | −24 – +24 st | 0 st | Global transpose. Per-pad tuning is added on top. |
 | Envelope Decay | `decay` | 50 – 2 000 ms | 380 ms | ADSR decay toward the sustain level. Per-pad decay multiplier is applied on top; each pad can also store its own ADSR. |
 | Elastic Stretch Ratio | `timestretch` | 25 – 300 % | 100 % | 100 % bypasses the stretcher and plays the original sample. |
-| Formant Shift | `formant` | −12 – +12 st | 0 st | Resonant body tilt around 900 Hz. An approximation, not true formant preservation. |
+| Formant Shift | `formant` | −12 – +12 st | 0 st | Moves the vocal character (the formants) up or down. Pitch, length and level stay. |
 | Transient Punch | `punch` | 0 – 100 % | 65 % | Fast/slow transient shaper: lifts the attack by up to ~3× and leaves the sustain at the dry level. |
 | NAM Matrix Target | `matrix_dest` | 0–6 | 0 | 0 Timestretch · 1 Formant · 2 Punch · 3 Pitch · 4 Cutoff · 5 Drive · 6 Decay. |
 | NAM Matrix Amount | `matrix_amount` | −100 – +100 % | +35 % | Bipolar depth into the selected destination. |
@@ -170,7 +170,7 @@ shipped parameter).
   and decay, plus its ADSR. Alt-click the pad to capture the current global rig;
   Shift-right-
   click to clear it. A pad with memory shows an `M` badge and plays its stored
-  values instead of the live knobs. DRIVE and CUTOFF stay bus-global because
+  values; turning a main knob moves it from there. DRIVE and CUTOFF stay bus-global because
   they process the converter / NAM bus rather than a single voice. Memory saves
   with the project.
 - **Per-destination amount memory** — the seven matrix destinations each keep
@@ -269,12 +269,13 @@ voice is read in warped virtual source time, so a kick or snare can be stretched
 and reshaped like a sample. The canvas shows **SYNTH VOICE — WARPABLE** when the
 selected pad has no sample.
 
-Formant is implemented as a resonant body tilt around 900 Hz (±12 semitones,
-clamped to 180 Hz – 5.2 kHz), not as spectral-envelope preservation.
+Formant finds the spectral envelope of the hit (linear prediction) and moves it
+up or down by ±12 semitones. The pitch, the length and the level stay.
 
 The selected pad can freeze its own timestretch, formant, punch, matrix, pitch,
 decay and ADSR values with **Alt-click** (see §5). Press Shift-right-click to
-let it follow the live knobs again.
+let it follow the live knobs again. A captured pad still answers the main knobs:
+it moves by as much as you turn them, starting from its captured values.
 
 ---
 
@@ -387,7 +388,8 @@ Pad groove does not capture the pad's sound settings.
   that the sample fades out at that fraction of its length. A pad whose ENV
   sustain was lowered uses the absolute decay in ms.
 - TUNING, FORMANT, PUNCH and STRETCH (and their NAM matrix routes) change a
-  pad while it is playing, unless the pad has captured memory (Alt-click).
+  pad while it is playing. A pad with captured memory (Alt-click) moves by the
+  same turn, from its own captured value.
 
 ### Ableton Live
 
@@ -785,4 +787,4 @@ SECTOR 3060 is free software under the GNU Affero General Public License v3
 https://github.com/NutsoSix/sector-3060. Third-party components and their
 licenses: `THIRD_PARTY_LICENSES.md`.
 
-© 2026 Noizefield — https://noizefield.com
+© 2026 NutsoSix — https://github.com/NutsoSix/sector-3060

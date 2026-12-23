@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "dsp/Params.h"
+#include "dsp/PadRig.h"
 #include "dsp/ReferenceSystem.h"
 #include "dsp/SampleStore.h"
 #include "dsp/Voice.h"

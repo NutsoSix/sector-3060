@@ -1024,7 +1024,7 @@ juce::var MPC3060AudioProcessor::libraryCommand (const juce::String& cmd, const 
                         if (! wav.existsAsFile())
                             continue;
                         const auto pp = p;
-                        installFileToSlot (program * kSlotsPerProgram + p.pad, wav, [pp] (PadSnapshot& ps)
+                        installFileToSlot (program * kSlotsPerProgram + p.pad, wav, [pp, knobs = mpc::snapshot (params)] (PadSnapshot& ps)
                         {
                             ps.setName (pp.name.toUpperCase().substring (0, 31));
                             ps.padTuning = pp.semis;
@@ -1035,6 +1035,7 @@ juce::var MPC3060AudioProcessor::libraryCommand (const juce::String& cmd, const 
                             ps.trimEnd = 1.0f;
                             ps.markerCount = 0;
                             mpc::applyPadEnvelope (pp.env, ps);
+                            mpc::stampDecay (ps, knobs);
                         }, sourceName);
                     }
                     model.programNames[(size_t) program] = progName;

@@ -329,21 +329,11 @@ void MPC3060AudioProcessor::makeTrigger (int slot, int pad, float velocity,
 {
     const auto ps = padStore.read (slot);
 
-    auto p = mpc::snapshot (params);
-    const bool memory = ps.elasticMemory;
+    const auto global = mpc::snapshot (params);
 
-    if (memory)
-    {
-        /* A pad with its own settings re-routes from its stored base values
-           through its own destination/amount table. The global rig is left
-           untouched, so switching pads never changes the bus. */
-        p.tuning      = juce::jlimit (-24.0f, 24.0f, ps.pitchSemis);
-        p.timestretch = juce::jlimit (0.25f, 3.0f, ps.stretchRatio) * 100.0f;
-        p.formant     = juce::jlimit (-12.0f, 12.0f, ps.formantSemis);
-        p.punch       = juce::jlimit (0.0f, 100.0f, ps.punch);
-        p.decayMs     = juce::jlimit (20.0f, 4000.0f, ps.decayMs);
-        mpc::applyMatrixRouting (p, ps.matrixDest, ps.matrixAmountForDest (ps.matrixDest));
-    }
+    /* A captured pad plays its stored values plus the turn of the main knobs
+       since then, through its own matrix target (PadRig.h). */
+    const auto p = mpc::padParams (ps, global);
 
     t = mpc::VoiceTrigger();
     t.slot = slot;
@@ -365,7 +355,7 @@ void MPC3060AudioProcessor::makeTrigger (int slot, int pad, float velocity,
         const float base = juce::jmax (20.0f, p.decayMs);
         const float matrixRatio = juce::jlimit (0.05f, 20.0f,
                                                 p.decayEffectiveMs / base);
-        decaySource = juce::jlimit (20.0f, 4000.0f, ps.decayMs * matrixRatio);
+        decaySource = juce::jlimit (20.0f, 4000.0f, mpc::padDecayNow (ps, global) * matrixRatio);
     }
     else if (! hasSample)
         decaySource *= juce::jmax (0.1f, ps.padDecay);
@@ -398,7 +388,7 @@ void MPC3060AudioProcessor::makeTrigger (int slot, int pad, float velocity,
         t.sustain = shape.sustain;
     }
 
-    t.followLive = ! memory;
+    t.followLive = true;
     t.padTuning = ps.padTuning;
 
     // 16 LEVELS: TUNE adds semitones, FILTER sets a per-hit low-pass.
@@ -513,8 +503,17 @@ void MPC3060AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
         if (! v.active)
             continue;
 
-        // Pads without captured memory follow the knobs while they sound.
-        v.setLive (p.pitchSemis, p.formantEffective, p.punchEffective, p.stretchRatio);
+        // Every pad follows the knobs while it sounds; a captured pad adds
+        // their turn to its own values.
+        if (padStore.read (v.slot).elasticMemory)
+        {
+            const auto own = mpc::padParams (mpc::PadSnapshot (padStore.read (v.slot)), p);
+            v.setLive (own.pitchSemis, own.formantEffective, own.punchEffective, own.stretchRatio);
+        }
+        else
+        {
+            v.setLive (p.pitchSemis, p.formantEffective, p.punchEffective, p.stretchRatio);
+        }
         v.prepareBlock (ctx);
     }
 
@@ -2113,18 +2112,21 @@ juce::var MPC3060AudioProcessor::makePadStateJson (int slot) const
     o->setProperty ("warpBpm", ps.warpBpm);
     o->setProperty ("synthType", ps.synthType);
     o->setProperty ("elasticMemory", ps.elasticMemory);
-    o->setProperty ("stretchRatio", ps.stretchRatio);
-    o->setProperty ("formantSemis", ps.formantSemis);
-    o->setProperty ("padPunch", ps.punch);
-    o->setProperty ("padMatrixDest", ps.matrixDest);
-    o->setProperty ("padMatrixAmount", ps.matrixAmount);
-    o->setProperty ("padPitchSemis", ps.pitchSemis);
+    // A captured pad shows what it plays: its own values plus the knobs' turn.
+    const auto own = mpc::padParams (ps, p);
+    const bool mem = ps.elasticMemory;
+    o->setProperty ("stretchRatio", mem ? own.timestretch / 100.0f : ps.stretchRatio);
+    o->setProperty ("formantSemis", mem ? own.formant : ps.formantSemis);
+    o->setProperty ("padPunch", mem ? own.punch : ps.punch);
+    o->setProperty ("padMatrixDest", mem ? own.matrixDest : ps.matrixDest);
+    o->setProperty ("padMatrixAmount", mem ? own.matrixAmount : ps.matrixAmount);
+    o->setProperty ("padPitchSemis", mem ? own.tuning : ps.pitchSemis);
     const float liveDecay = (sample == nullptr)
         ? p.decayMs * juce::jmax (0.1f, ps.padDecay)
         : p.decayMs;
     o->setProperty ("ownDecay", ps.ownDecay);
     o->setProperty ("padDecayMs", (ps.elasticMemory || ps.ownDecay)
-                                     ? ps.decayMs
+                                     ? mpc::padDecayNow (ps, p)
                                      : juce::jlimit (20.0f, 4000.0f, liveDecay));
     o->setProperty ("envAttackMs", ps.envAttackMs);
     o->setProperty ("envSustain", ps.envSustain);
@@ -2137,7 +2139,7 @@ juce::var MPC3060AudioProcessor::makePadStateJson (int slot) const
 
     auto* padAmounts = new juce::Array<juce::var>();
     for (int i = 0; i < mpc::NamMatrix::kDestinations; ++i)
-        padAmounts->add (ps.matrixAmountForDest (i));
+        padAmounts->add (mem && i == own.matrixDest ? own.matrixAmount : ps.matrixAmountForDest (i));
     o->setProperty ("padMatrixAmounts", juce::var (*padAmounts));
 
     auto* markers = new juce::Array<juce::var>();
@@ -2166,8 +2168,22 @@ juce::var MPC3060AudioProcessor::setPadState (int pad, const juce::var& state)
     if (! state.isObject())
         return sampleResult (false, pad, {}, 0.0, "Pad state must be an object");
 
-    padStore.mutate (slot, [&state] (mpc::PadSnapshot& ps)
+    const auto global = mpc::snapshot (params);
+
+    padStore.mutate (slot, [&state, &global] (mpc::PadSnapshot& ps)
     {
+        /* A value set on the pad is the value it plays: from here on the pad
+           follows the main knob from where that knob stands now. */
+        if (! ps.elasticMemory && (bool) state.getProperty ("elasticMemory", false))
+            mpc::stampRig (ps, global);
+        if (state.hasProperty ("padPitchSemis")) ps.refTuning = global.tuning;
+        if (state.hasProperty ("stretchRatio"))  ps.refStretch = juce::jlimit (0.25f, 3.0f, global.timestretch / 100.0f);
+        if (state.hasProperty ("formantSemis"))  ps.refFormant = global.formant;
+        if (state.hasProperty ("padPunch"))      ps.refPunch = global.punch;
+        if (state.hasProperty ("padDecayMs"))    mpc::stampDecay (ps, global);
+        if (state.hasProperty ("padMatrixDest") || state.hasProperty ("padMatrixAmount") || state.hasProperty ("padMatrixAmounts"))
+            mpc::stampMatrix (ps, global);
+
         auto readFloat = [] (const juce::var& v, float fallback)
         {
             return v.isVoid() ? fallback : (float) (double) v;
@@ -2263,9 +2279,12 @@ juce::var MPC3060AudioProcessor::capturePadMemory (int pad)
     padStore.mutate (slot, [this, &p, slot] (mpc::PadSnapshot& ps)
     {
         ps.elasticMemory = true;
-        ps.stretchRatio = juce::jlimit (0.25f, 3.0f, p.stretchRatio);
-        ps.formantSemis = juce::jlimit (-12.0f, 12.0f, p.formantEffective);
-        ps.punch = juce::jlimit (0.0f, 100.0f, p.punchEffective);
+        /* The knobs' own values, not the ones after the matrix: the pad's
+           matrix is applied to them again on every hit. */
+        ps.stretchRatio = juce::jlimit (0.25f, 3.0f, p.timestretch / 100.0f);
+        ps.formantSemis = juce::jlimit (-12.0f, 12.0f, p.formant);
+        ps.punch = juce::jlimit (0.0f, 100.0f, p.punch);
+        mpc::stampRig (ps, p);
         ps.matrixDest = juce::jlimit (0, mpc::NamMatrix::kDestinations - 1, p.matrixDest);
 
         for (int i = 0; i < mpc::NamMatrix::kDestinations; ++i)
@@ -2458,6 +2477,13 @@ void MPC3060AudioProcessor::writePadState (const mpc::PadSnapshot& s, juce::Valu
     target.setProperty ("padPitchSemis", s.pitchSemis, nullptr);
     target.setProperty ("padDecayMs", s.decayMs, nullptr);
     target.setProperty ("ownDecay", s.ownDecay, nullptr);
+    target.setProperty ("refTuning", s.refTuning, nullptr);
+    target.setProperty ("refStretch", s.refStretch, nullptr);
+    target.setProperty ("refFormant", s.refFormant, nullptr);
+    target.setProperty ("refPunch", s.refPunch, nullptr);
+    target.setProperty ("refDecayMs", s.refDecayMs, nullptr);
+    target.setProperty ("refMatrixDest", s.refMatrixDest, nullptr);
+    target.setProperty ("refMatrixAmount", s.refMatrixAmount, nullptr);
     target.setProperty ("envAttackMs", s.envAttackMs, nullptr);
     target.setProperty ("envSustain", s.envSustain, nullptr);
     target.setProperty ("envReleaseMs", s.envReleaseMs, nullptr);
@@ -2524,6 +2550,17 @@ void MPC3060AudioProcessor::readPadState (const juce::ValueTree& source, mpc::Pa
     s.pitchSemis = juce::jlimit (-36.0f, 36.0f, get ("padPitchSemis", s.pitchSemis));
     s.decayMs = juce::jlimit (20.0f, 4000.0f, get ("padDecayMs", s.decayMs));
     s.ownDecay = (bool) source.getProperty ("ownDecay", false);
+
+    /* Sessions before 1.7 have no knob positions: take the ones they load
+       with, so every pad opens sounding exactly as it was saved. */
+    mpc::stampRig (s, mpc::snapshot (params));
+    s.refTuning = get ("refTuning", s.refTuning);
+    s.refStretch = get ("refStretch", s.refStretch);
+    s.refFormant = get ("refFormant", s.refFormant);
+    s.refPunch = get ("refPunch", s.refPunch);
+    s.refDecayMs = get ("refDecayMs", s.refDecayMs);
+    s.refMatrixDest = (int) source.getProperty ("refMatrixDest", s.refMatrixDest);
+    s.refMatrixAmount = get ("refMatrixAmount", s.refMatrixAmount);
     s.envAttackMs = juce::jlimit (0.0f, 2000.0f, get ("envAttackMs", s.envAttackMs));
     s.envReleaseMs = juce::jlimit (1.0f, 4000.0f, get ("envReleaseMs", s.envReleaseMs));
     s.swingMode = juce::jlimit (0, 2, (int) get ("swingMode", (float) s.swingMode));

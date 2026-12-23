@@ -90,7 +90,7 @@ juce_add_plugin(SECTOR3060
     PLUGIN_CODE S306
     FORMATS ${PLUGIN_FORMATS}
     PRODUCT_NAME "SECTOR 3060"
-    VERSION 1.6.1
+    VERSION 1.7.0
     DESCRIPTION "SECTOR 3060 - MPC 3060 drum sampler and sequencer merged with the SECTOR-9 legacy disk sampler engine"
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
@@ -269,6 +269,26 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Tests/SECTOR3060SeqSmoke.cpp")
     target_include_directories(SECTOR3060SeqSmoke PRIVATE $<TARGET_PROPERTY:SECTOR3060,INCLUDE_DIRECTORIES>)
     target_compile_definitions(SECTOR3060SeqSmoke PRIVATE $<TARGET_PROPERTY:SECTOR3060,COMPILE_DEFINITIONS>)
     target_link_libraries(SECTOR3060SeqSmoke PRIVATE SECTOR3060)
+endif()
+
+# Turns every panel control on the real processor and fails when one does nothing.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Tests/SECTOR3060Controls.cpp")
+    juce_add_console_app(SECTOR3060Controls PRODUCT_NAME "SECTOR3060Controls")
+    target_sources(SECTOR3060Controls PRIVATE
+        Tests/SECTOR3060Controls.cpp
+        $<TARGET_OBJECTS:SECTOR3060NamCore>)
+    target_include_directories(SECTOR3060Controls PRIVATE
+        Source
+        "${NAM_ROOT}"
+        "${NAM_ROOT}/Dependencies/eigen"
+        "${NAM_ROOT}/Dependencies/nlohmann")
+    target_compile_features(SECTOR3060Controls PRIVATE cxx_std_20)
+    # The JUCE module code lives in the plugin's shared-code library; borrow its
+    # include paths and definitions instead of compiling the modules again.
+    target_include_directories(SECTOR3060Controls PRIVATE $<TARGET_PROPERTY:SECTOR3060,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(SECTOR3060Controls PRIVATE $<TARGET_PROPERTY:SECTOR3060,COMPILE_DEFINITIONS>)
+    target_link_libraries(SECTOR3060Controls PRIVATE SECTOR3060)
+    target_compile_definitions(SECTOR3060Controls PRIVATE "CONTROLS_NAM_DIR=\"${NAM_ROOT}/example_models\"")
 endif()
 
 if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Tests/SECTOR3060UiHost.cpp")

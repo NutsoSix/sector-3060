@@ -77,7 +77,7 @@
                       "DRIVE", "DECAY"];
   var DEST_HELP = [
     "Elastic stretch: amount pushes the pad toward 25 % or 300 %.",
-    "Body/formant tilt: amount moves the 900 Hz resonance.",
+    "Formant: amount moves the vocal character up or down, the pitch stays.",
     "Punch: amount controls the transient emphasis.",
     "Pitch: amount bends the pad up or down from its tuning.",
     "Cutoff: amount sweeps the post-NAM filter.",
@@ -2523,6 +2523,7 @@
         state.padEdit = !state.padEdit;
 
         if (state.padEdit) {
+          loadPadDetail();   // a captured pad moves with the main knobs: show it as it plays now
           ensurePadMemory();
           toast("PAD EDIT · KNOBS EDIT PAD " + pad2(state.selectedPad + 1));
         } else {

@@ -58,6 +58,33 @@ struct StorageWord
     float invLogMu = 0.0f;
     float onePlusMu = 1.0f;
     float invMu = 0.0f;
+    float toneGrow = 0.0f;     // 0 ... 1 thicker
+    float toneShrink = 0.0f;   // 0 ... 1 drier
+
+    /* v1.7: what COMPANDING does to the sound. The word above is rounded so
+       finely that its own difference cannot be heard. In the machine the two
+       halves of the compander never match exactly; here the knob sets that
+       mismatch. 55 % (the default) is a matched pair, as before. Above it the
+       quiet part of the hit comes up (thicker, up to 9 dB), below it the quiet
+       part drops (drier, down to -6 dB). Full level stays full level. */
+    void setTone (float compandPct) noexcept
+    {
+        const float t = juce::jlimit (0.0f, 100.0f, compandPct) - 55.0f;
+        toneGrow   = t >  0.05f ? 0.35f * t / 45.0f : 0.0f;
+        toneShrink = t < -0.05f ? 0.60f * -t / 55.0f : 0.0f;
+    }
+
+    float tone (float x) const noexcept
+    {
+        if (toneGrow <= 0.0f && toneShrink <= 0.0f)
+            return x;
+
+        const float ax = juce::jmin (1.0f, std::abs (x));
+        const float sign = x < 0.0f ? -1.0f : 1.0f;
+        if (toneGrow > 0.0f)
+            return x + toneGrow * (sign * std::log (1.0f + 20.0f * ax) * 0.32845878f - x);   // 1 / ln 21
+        return x + toneShrink * (sign * (std::exp (3.0445224f * ax) - 1.0f) * 0.05f - x);    // ln 21
+    }
 
     void set (int newBits, float compandPct) noexcept
     {
@@ -82,14 +109,14 @@ struct StorageWord
 
         const float lin = quantiseLinear (x, steps);
         if (w < 1.0e-4f)
-            return lin;
+            return tone (lin);
 
         const float sign = x < 0.0f ? -1.0f : 1.0f;
         const float c = sign * std::log (1.0f + mu * juce::jmin (1.0f, std::abs (x))) * invLogMu;
         const float cq = quantiseLinear (c, steps);
         const float expanded = (cq < 0.0f ? -1.0f : 1.0f)
                              * (std::pow (onePlusMu, std::abs (cq)) - 1.0f) * invMu;
-        return (1.0f - w) * lin + w * expanded;
+        return tone ((1.0f - w) * lin + w * expanded);
     }
 };
 } // namespace mpc

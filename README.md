@@ -15,13 +15,31 @@ program under a drum kit, from the same pads, sequencer and bus.
 
 ## Download
 
-Get **SECTOR3060-1.6.1-Windows-Setup.exe** from the
+Get **SECTOR3060-1.7.0-Windows-Setup.exe** from the
 [latest release](https://github.com/NutsoSix/sector-3060/releases/latest).
 It installs the VST3 instrument, the standalone app and the manuals. The full
 source is on the same page.
 
 Requirements: Windows 10/11 x64 and the Microsoft Edge WebView2 Runtime, which
 comes with current Windows.
+
+## New in 1.7.0: FORMANT and the pad controls work
+
+- **Fixed:** on a captured pad (**M** badge: Alt-click, or any pad opened in PAD
+  EDIT) the TUNE, DECAY, STRETCH, FORMANT and PUNCH knobs and the NAM matrix did
+  nothing. A captured pad now keeps its own values and moves with the knobs from
+  there. Knobs you do not touch leave it exactly as captured.
+- **Fixed:** the DECAY knob now also reaches pads whose decay came from a disk or
+  an Ableton preset.
+- **New FORMANT:** a real formant shift. It moves the vocal character up or down
+  and leaves the pitch, length and level alone. Before it was a mild tone bump
+  around 900 Hz, hard to hear and almost gone behind a NAM model. A session that
+  uses FORMANT will sound different; at 0 st nothing changes.
+- **Fixed:** COMPANDING could not be heard. 55 % (the default) sounds as before;
+  above it the quiet part of a hit comes up, below it drops. Sessions with
+  another setting will sound different.
+- **Fixed:** capturing a pad while the NAM matrix was on STRETCH, FORMANT or PUNCH
+  applied the matrix twice, so the pad changed when it was captured.
 
 ## New in 1.6.1: file windows open in front
 

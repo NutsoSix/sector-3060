@@ -114,6 +114,16 @@ struct PadSnapshot
     float pitchSemis = 0.0f;        // base tuning before matrix (pad tuning added live)
     float decayMs = 380.0f;         // ADSR decay before matrix (pad decay scales live)
 
+    /* v1.7: where the main knobs stood when the pad got its own values. The pad
+       follows how far they moved since (PadRig.h). refDecayMs 0 = not known. */
+    float refTuning = 0.0f;
+    float refStretch = 1.0f;
+    float refFormant = 0.0f;
+    float refPunch = 65.0f;
+    float refDecayMs = 0.0f;
+    int   refMatrixDest = 0;
+    float refMatrixAmount = 35.0f;
+
     /* Per-pad ADSR (v1.3). These live in pad state rather than the host
        parameter tree so the frozen 15-parameter contract is preserved. A
        sampled pad defaults to full sustain so long samples play to their trim
