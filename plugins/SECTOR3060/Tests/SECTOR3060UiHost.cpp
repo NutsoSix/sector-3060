@@ -37,6 +37,28 @@ juce::Button* findButton (juce::Component& c, const juce::String& text)
     return nullptr;
 }
 
+void saveWindow (juce::Component& c, const juce::String& file)
+{
+    const HWND h = (HWND) c.getWindowHandle();
+    RECT r {}; ::GetClientRect (h, &r);
+    const int w = r.right, t = r.bottom;
+    BITMAPINFO bi {}; bi.bmiHeader = { sizeof (BITMAPINFOHEADER), w, -t, 1, 32, BI_RGB, 0, 0, 0, 0, 0 };
+    void* bits = nullptr; HDC screen = ::GetDC (nullptr), dc = ::CreateCompatibleDC (screen);
+    HBITMAP bmp = ::CreateDIBSection (dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    auto* old = ::SelectObject (dc, bmp);
+    ::PrintWindow (h, dc, PW_CLIENTONLY | 2 /* PW_RENDERFULLCONTENT */);
+    ::GdiFlush();
+    juce::Image img (juce::Image::RGB, w, t, true);
+    {
+        juce::Image::BitmapData d (img, juce::Image::BitmapData::writeOnly);
+        const auto* p = static_cast<const juce::uint8*> (bits);
+        for (int y = 0; y < t; ++y) for (int x = 0; x < w; ++x, p += 4) d.setPixelColour (x, y, juce::Colour (p[2], p[1], p[0]));
+    }
+    ::SelectObject (dc, old); ::DeleteObject (bmp); ::DeleteDC (dc); ::ReleaseDC (nullptr, screen);
+    juce::File (file).deleteFile();
+    juce::FileOutputStream os { juce::File (file) }; juce::PNGImageFormat().writeImageToStream (img, os);
+}
+
 BOOL CALLBACK closeDialogs (HWND h, LPARAM)
 {
     DWORD pid = 0; ::GetWindowThreadProcessId (h, &pid);
@@ -81,6 +103,22 @@ int main (int argc, char** argv)
     {
         for (std::string l; std::getline (std::cin, l);)
         {
+            if (l.starts_with ("closewin"))   // the close button of the plugin's own windows
+            {
+                juce::MessageManager::callAsync ([]
+                {
+                    for (int i = juce::TopLevelWindow::getNumTopLevelWindows(); --i >= 0;)
+                        if (auto* w = dynamic_cast<juce::DocumentWindow*> (juce::TopLevelWindow::getTopLevelWindow (i));
+                            w != nullptr && w->isOnDesktop() && dynamic_cast<Host*> (w) == nullptr)
+                            w->closeButtonPressed();
+                });
+                continue;
+            }
+            if (l.starts_with ("shot "))       // the editor's window as a PNG, web pages included
+            {
+                juce::MessageManager::callAsync ([f = juce::String (l.substr (5)).trim()] { if (editor != nullptr) saveWindow (*editor, f); });
+                continue;
+            }
             if (l.starts_with ("close"))
             {
                 ::EnumWindows (closeDialogs, 0);

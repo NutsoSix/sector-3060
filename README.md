@@ -15,13 +15,35 @@ program under a drum kit, from the same pads, sequencer and bus.
 
 ## Download
 
-Get **SECTOR3060-1.8.0-Windows-Setup.exe** from the
+Get **SECTOR3060-1.9.0-Windows-Setup.exe** from the
 [latest release](https://github.com/NutsoSix/sector-3060/releases/latest).
 It installs the VST3 instrument, the standalone app and the manuals. The full
 source is on the same page.
 
 Requirements: Windows 10/11 x64 and the Microsoft Edge WebView2 Runtime, which
 comes with current Windows.
+
+## New in 1.9.0: one window, modes in one click
+
+- **Everything in the main window.** SEQUENCE, SWING, PROGRAM, LIBRARY, S-9 ENGINE,
+  and REF SYS open in the plugin window, with tabs along the top to go between them
+  and back to the PADS. The plugin window keeps its size.
+- **OWN WINDOW** (top right), or a right-click on a button of the panel, still opens a page
+  as a separate window, for example on a second screen. Closing that brings it back to
+  the main window the next time you open it. Sessions with open windows reopen them.
+- **Pick a mode instead of stepping round to it.** A click on the NAM MATRIX target,
+  GRID, STEPS, EARLY, LAYOUT, or a pad's SWING or 96 PPQ shows every mode with the
+  current one lit; one more click sets it. Esc or a click elsewhere leaves it as it was.
+- **The mouse wheel steps through the modes** in both directions, on these and
+  on the engine switch and PAD SOURCE. It stops at the last one. Shift-click steps back.
+- **LAYOUT** changes the bank's pads, so it is only applied when you click its name.
+- **Fixed:** a mode could jump back for a moment, or stay on the old one, after quick
+  changes.
+- The NAM chip goes back to the page you came from (TRIM, WARP or ENV), not always TRIM.
+- **S-9 window:** LOOP and CHOKE open a menu of their modes too.
+- On the S-9 page, THROUGH THE 3060 BUS is now called THRU 3060 BUS.
+- **Fixed:** a stray character in the names of the Ableton libraries (LIBRARY).
+- Switches with two positions still change with one click.
 
 ## New in 1.8.0: finer velocity
 

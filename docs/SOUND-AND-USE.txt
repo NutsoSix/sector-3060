@@ -331,7 +331,7 @@ How they share the work:
              TO S-9 (MULTISAMPLE) does the same for an Ableton .adg / .adv /
              .als: Drum Rack pads with Sampler / Simpler multi-samples keep
              all their zones (KIT program), instruments play keymapped
-  sound      LEVEL, and THROUGH THE 3060 BUS to put it through the drive,
+  sound      LEVEL, and THRU 3060 BUS to put it through the drive,
              12-bit DAC, NAM and filter as well as its own machines
 
 A good start: an old Akai or Roland string or bass program on S-9 (keymapped,

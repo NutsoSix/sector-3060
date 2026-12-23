@@ -13,7 +13,7 @@ class MPC3060AudioProcessor;
 class RefSysWindow final : public juce::DocumentWindow
 {
 public:
-    RefSysWindow (MPC3060AudioProcessorEditor& owner, MPC3060AudioProcessor& processor);
+    RefSysWindow (MPC3060AudioProcessorEditor& owner, MPC3060AudioProcessor& processor, bool docked = false);
     ~RefSysWindow() override;
     void closeButtonPressed() override;
     void activeWindowStatusChanged() override;

@@ -1,4 +1,5 @@
 #include "S9Host.h"
+#include "MainPages.h"
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "S9/S9Processor.h"
@@ -48,6 +49,7 @@ void S9ForwardParam::parameterGestureChanged (int, bool starting)
 
 //==============================================================================
 class S9Window::Content final : public juce::Component,
+                                public FitsMainPage,
                                 private juce::Timer
 {
 public:
@@ -79,7 +81,8 @@ public:
         level.onValueChange = [this] { processor.s9GainDb.store ((float) level.getValue()); };
         addAndMakeVisible (level);
 
-        through.setButtonText ("THROUGH THE 3060 BUS (drive, DAC, NAM, tone, filter)");
+        through.setButtonText ("THRU 3060 BUS");
+        through.setTooltip ("Through the 3060 bus: drive, DAC, NAM, tone and filter shape the S-9 too");
         through.setToggleState (processor.s9ThroughBus.load(), juce::dontSendNotification);
         through.onClick = [this] { processor.s9ThroughBus.store (through.getToggleState()); };
         through.setColour (juce::ToggleButton::textColourId, juce::Colour (0xffdde3ea));
@@ -114,6 +117,14 @@ public:
         }
     }
 
+    void fitInto (int width, int height) override
+    {
+        if (editor == nullptr) { setSize (width, height); return; }
+        editor->setResizable (false, false);      // the main window sets the size
+        const int w = juce::jmax (800, juce::jmin (width, (height - kStrip) * 1280 / 860));
+        editor->setSize (w, w * 860 / 1280);
+    }
+
     void paint (juce::Graphics& g) override
     {
         g.fillAll (juce::Colour (0xff07080b));
@@ -128,8 +139,8 @@ public:
         title.setBounds (strip.removeFromLeft (220));
         route.setBounds (strip.removeFromLeft (330));
         strip.removeFromLeft (12);
-        levelLabel.setBounds (strip.removeFromLeft (44));
-        level.setBounds (strip.removeFromLeft (210));
+        levelLabel.setBounds (strip.removeFromLeft (54));
+        level.setBounds (strip.removeFromLeft (juce::jlimit (130, 210, strip.getWidth() - 160)));
         strip.removeFromLeft (12);
         through.setBounds (strip);
         if (editor != nullptr)
@@ -165,14 +176,16 @@ private:
     juce::ComboBox route;
     juce::Slider level;
     juce::ToggleButton through;
+    juce::TooltipWindow tips { this, 600 };
     std::unique_ptr<juce::AudioProcessorEditor> editor;
 };
 
 //==============================================================================
-S9Window::S9Window (MPC3060AudioProcessorEditor& o, MPC3060AudioProcessor& p)
-    : juce::DocumentWindow ("SECTOR 3060 - S-9 ENGINE", juce::Colour (0xff07080b), juce::DocumentWindow::allButtons),
+S9Window::S9Window (MPC3060AudioProcessorEditor& o, MPC3060AudioProcessor& p, bool docked)
+    : juce::DocumentWindow ("SECTOR 3060 - S-9 ENGINE", juce::Colour (0xff07080b), juce::DocumentWindow::allButtons, ! docked),
       owner (o), processor (p)
 {
+    if (docked) { setDropShadowEnabled (false); setContentOwned (new Content (processor), false); return; }
     setUsingNativeTitleBar (true);
     setContentOwned (new Content (processor), true);
     setResizable (false, false);

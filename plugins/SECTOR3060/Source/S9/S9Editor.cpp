@@ -458,7 +458,7 @@ struct PadWave : Panel
                                  juce::Timer::callAfterDelay (1500, [this] { sh.proc.keyboard.noteOff (1, Sector9Processor::firstNote + sh.pad, 0.0f); }); };
         clearB.onClick = [this] { sh.proc.clearPad (sh.pad); sh.notify(); };
         loopB.setTooltip ("Loop type: forward, alternate (ping-pong), loop until release, or off");
-        loopB.onClick = [this] { cycleLoop(); };
+        loopB.onClick = [this] { chooseLoop(); };
         undoB.setTooltip ("Undo the last pad change (Ctrl+Z)");
         undoB.onClick = [this] { undo (sh); };
         wave.onMouse = [this] (const juce::MouseEvent&, float f, int phase) { mouse (f, phase); };
@@ -484,16 +484,25 @@ struct PadWave : Panel
         sh.say (sh.proc.undo() ? "undone: " + what : juce::String ("nothing to undo"));
         sh.notify();
     }
-    void cycleLoop()
+    void chooseLoop()
     {
-        const auto& src = sh.proc.padSource (sh.pad);
-        if (src.empty()) return;
-        const int n = src.audio.getNumSamples();
-        if (src.loopStart < 0) sh.proc.setLoop (sh.pad, n / 2, n - 1, 0);                 // off -> forward over the second half
-        else if (src.loopType == 0) sh.proc.setLoop (sh.pad, src.loopStart, src.loopEnd, 1);
-        else if (src.loopType == 1) sh.proc.setLoop (sh.pad, src.loopStart, src.loopEnd, 2);
-        else sh.proc.setLoop (sh.pad, -1, -1, 0);
-        sh.notify();
+        const auto& now = sh.proc.padSource (sh.pad);
+        if (now.empty()) return;
+        juce::PopupMenu m;
+        m.addSectionHeader ("LOOP");
+        m.addItem (1, "OFF", true, now.loopStart < 0);
+        for (int t = 0; t < 3; ++t) m.addItem (2 + t, loopTypeName (t), true, now.loopStart >= 0 && now.loopType == t);
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&loopB), [this, alive = sh.alive, pad = sh.pad] (int r)
+        {
+            if (! *alive || r == 0) return;
+            const auto& src = sh.proc.padSource (pad);
+            if (src.empty()) return;
+            const int n = src.audio.getNumSamples();
+            if (r == 1) sh.proc.setLoop (pad, -1, -1, 0);
+            else if (src.loopStart < 0) sh.proc.setLoop (pad, n / 2, n - 1, r - 2);           // from off: over the second half
+            else sh.proc.setLoop (pad, src.loopStart, src.loopEnd, r - 2);
+            sh.notify();
+        });
     }
     void mouse (float f, int phase)
     {
@@ -1853,7 +1862,7 @@ struct OutputsPage : juce::Component
         g.setColour (col::inkSoft);
         g.setFont (Fonts::text (10.0f));
         g.drawFittedText ("FILLED = CHOSEN OUTPUT. DOT = WHERE AUTO SENDS THE PAD NOW. A PAD ROUTED TO AN OUTPUT THE HOST HAS NOT ENABLED PLAYS ON OUT 1.\n"
-                          "CLICK CHOKE TO STEP THROUGH GROUPS 1-8. VST3 / CLAP / AU MULTI-OUT: ENABLE THE PAD OUTPUTS IN YOUR DAW.",
+                          "CLICK CHOKE TO PICK A GROUP, 1-8. VST3 / CLAP / AU MULTI-OUT: ENABLE THE PAD OUTPUTS IN YOUR DAW.",
                           grid.getBounds().reduced (12).removeFromBottom (30), juce::Justification::bottomLeft, 2);
     }
     void mouseDown (const juce::MouseEvent& e) override
@@ -1870,8 +1879,19 @@ struct OutputsPage : juce::Component
             if (chokeCell (p).contains (e.getPosition()))
             {
                 const int ch = (int) sh.proc.params.getRawParameterValue (Sector9Processor::padParam (p, "choke"))->load();
-                set (p, "choke", (float) ((ch + 1) % (Sector9Processor::chokeGroups + 1)));
-                repaint(); return;
+                juce::PopupMenu m;
+                m.addSectionHeader ("PAD " + juce::String (p + 1) + " CHOKE");
+                for (int g = 0; g <= Sector9Processor::chokeGroups; ++g)
+                    m.addItem (1 + g, g == 0 ? juce::String ("OFF") : "GROUP " + juce::String (g), true, g == ch);
+                m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (chokeCell (p))),
+                                 [this, alive = sh.alive, p] (int r)
+                {
+                    if (! *alive || r == 0) return;
+                    auto* prm = sh.proc.params.getParameter (Sector9Processor::padParam (p, "choke"));
+                    prm->beginChangeGesture(); prm->setValueNotifyingHost (prm->convertTo0to1 ((float) (r - 1))); prm->endChangeGesture();
+                    repaint();
+                });
+                return;
             }
         }
     }

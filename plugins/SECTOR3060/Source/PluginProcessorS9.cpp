@@ -299,7 +299,7 @@ void MPC3060AudioProcessor::syncPadSourceFromEngine()
     {
         padSource.store (next, std::memory_order_relaxed);
         s9->splitKeys.store (next == kSrcS9Split, std::memory_order_relaxed);
-        lastPadSourceNote = juce::String ("S-9 ") + (keys ? "KEYS" : "PADS") + " MODE · PADS PLAY " + padSourceName (next);
+        lastPadSourceNote = juce::String ("S-9 ") + (keys ? "KEYS" : "PADS") + " MODE" + juce::String (juce::CharPointer_UTF8 (" \xc2\xb7 ")) + "PADS PLAY " + padSourceName (next);
     }
 }
 

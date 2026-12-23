@@ -143,7 +143,7 @@ void LibraryState::load()
         const auto core = live.getChildFile ("Resources").getChildFile ("Core Library");
         if (core.isDirectory())
             sources.push_back ({ "abl-core-" + juce::String (sources.size()), "ableton",
-                                 "ABLETON CORE · " + live.getFileName().toUpperCase(), core, true });
+                                 "ABLETON CORE" + juce::String (juce::CharPointer_UTF8 (" \xc2\xb7 ")) + live.getFileName().toUpperCase(), core, true });
     }
 
     const auto docs = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);

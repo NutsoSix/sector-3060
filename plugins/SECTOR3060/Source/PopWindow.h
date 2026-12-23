@@ -14,12 +14,13 @@ class MPC3060AudioProcessorEditor;
    Source/ui/public/pop.html (#seq, #swing, #program); all of them talk to the
    one processor through seqCommand(). The editor owns them, so they close
    with the plugin window. Size and place are remembered in the plugin state.
+   Docked, the same page is shown inside the main window (MainPages.h).
    ============================================================================= */
 class PopWindow : public juce::DocumentWindow
 {
 public:
     PopWindow (MPC3060AudioProcessorEditor& owner, MPC3060AudioProcessor& processor,
-               const juce::String& page);
+               const juce::String& page, bool docked = false);
     ~PopWindow() override;
 
     void closeButtonPressed() override;

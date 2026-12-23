@@ -55,8 +55,8 @@ std::optional<juce::WebBrowserComponent::Resource> PopWindow::resourceFor (const
     return std::nullopt;
 }
 
-PopWindow::PopWindow (MPC3060AudioProcessorEditor& o, MPC3060AudioProcessor& p, const juce::String& pg)
-    : juce::DocumentWindow (titleFor (pg), juce::Colour (0xff08090b), juce::DocumentWindow::allButtons),
+PopWindow::PopWindow (MPC3060AudioProcessorEditor& o, MPC3060AudioProcessor& p, const juce::String& pg, bool docked)
+    : juce::DocumentWindow (titleFor (pg), juce::Colour (0xff08090b), juce::DocumentWindow::allButtons, ! docked),
       owner (o), processor (p), page (pg)
 {
     using Completion = juce::WebBrowserComponent::NativeFunctionCompletion;
@@ -92,7 +92,7 @@ PopWindow::PopWindow (MPC3060AudioProcessorEditor& o, MPC3060AudioProcessor& p, 
             complete (owner.startDragMidi (args.size() >= 1 ? (int) args[0] : 0,
                                            args.size() >= 2 ? (int) args[1] : -1,
                                            args.size() >= 3 && (bool) args[2],
-                                           this));
+                                           web.get()));
         })
         .withNativeFunction ("dragToDaw", [this] (const Args& args, Completion complete)
         {
@@ -153,6 +153,12 @@ PopWindow::PopWindow (MPC3060AudioProcessorEditor& o, MPC3060AudioProcessor& p, 
 
     web = std::make_unique<juce::WebBrowserComponent> (std::move (options));
     setContentNonOwned (web.get(), false);
+    if (docked)
+    {
+        setDropShadowEnabled (false);
+        web->goToURL (juce::WebBrowserComponent::getResourceProviderRoot() + "pop.html#" + page);
+        return;
+    }
     setUsingNativeTitleBar (true);
     setResizable (true, false);
     setResizeLimits (560, 380, 3200, 2000);

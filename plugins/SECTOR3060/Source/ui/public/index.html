@@ -1090,6 +1090,45 @@ body {
   letter-spacing: .04em;
 }
 
+/* ---- mode menu: every mode of a control at once ---------------------------- */
+
+.mode-menu {
+  position: fixed;
+  z-index: 9999;
+  min-width: 9rem;
+  padding: .3rem;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: linear-gradient(180deg, #1A1D23, #0B0D11);
+  box-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .7);
+  font-family: var(--font-ui);
+}
+
+.mode-menu-title {
+  padding: .15rem .5rem .3rem;
+  color: var(--deck-ink-2);
+  font-size: .5rem;
+  font-weight: 700;
+}
+
+.mode-menu-item {
+  display: block;
+  width: 100%;
+  min-height: 1.35rem;
+  padding: .2rem .5rem;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: none;
+  color: var(--deck-ink);
+  font: 700 .625rem var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mode-menu-item.is-focus { border-color: var(--rule-2); background: rgba(255, 255, 255, .08); }
+.mode-menu-item.is-on { background: rgba(255, 178, 62, .16); color: var(--accent); }
+.mode-menu-item.is-on::after { content: "●"; float: right; }
+
 </style>
 </head>
 <body>
@@ -1140,12 +1179,12 @@ body {
   <button type="button" class="apc-cell apc-chip" id="ctl-nam-load" style="left:1.5rem;top:33.5rem;width:13rem;height:2rem;">LOAD .NAM</button>
   <button type="button" class="apc-cell apc-chip" id="ctl-nam-bypass" style="left:15.25rem;top:33.5rem;width:13rem;height:2rem;">BYPASS</button>
   <button type="button" class="apc-cell apc-chip" id="ctl-seq-chip" style="left:1.5rem;top:36rem;width:26.75rem;height:2.25rem;">NAM MATRIX PAGE</button>
-  <button type="button" class="apc-cell apc-chip" id="ctl-seqwin-chip" style="left:1.5rem;top:38.5rem;width:4.25rem;height:1.75rem;">SEQ ↗</button>
-  <button type="button" class="apc-cell apc-chip" id="ctl-swingwin-chip" style="left:6rem;top:38.5rem;width:4.5rem;height:1.75rem;">SWING ↗</button>
-  <button type="button" class="apc-cell apc-chip" id="ctl-progwin-chip" style="left:10.75rem;top:38.5rem;width:5.25rem;height:1.75rem;">PROGRAM ↗</button>
-  <button type="button" class="apc-cell apc-chip" id="ctl-libwin-chip" style="left:16.25rem;top:38.5rem;width:5.25rem;height:1.75rem;">LIBRARY ↗</button>
-  <button type="button" class="apc-cell apc-chip" id="ctl-s9win-chip" style="left:21.75rem;top:38.5rem;width:6.5rem;height:1.75rem;">S-9 ENGINE ↗</button>
-  <button type="button" class="apc-cell apc-chip" id="ctl-refsys-chip" style="left:21.75rem;top:40.75rem;width:6.5rem;height:2.25rem;">REF SYS ↗</button>
+  <button type="button" class="apc-cell apc-chip" id="ctl-seqwin-chip" style="left:1.5rem;top:38.5rem;width:4.25rem;height:1.75rem;">SEQ</button>
+  <button type="button" class="apc-cell apc-chip" id="ctl-swingwin-chip" style="left:6rem;top:38.5rem;width:4.5rem;height:1.75rem;">SWING</button>
+  <button type="button" class="apc-cell apc-chip" id="ctl-progwin-chip" style="left:10.75rem;top:38.5rem;width:5.25rem;height:1.75rem;">PROGRAM</button>
+  <button type="button" class="apc-cell apc-chip" id="ctl-libwin-chip" style="left:16.25rem;top:38.5rem;width:5.25rem;height:1.75rem;">LIBRARY</button>
+  <button type="button" class="apc-cell apc-chip" id="ctl-s9win-chip" style="left:21.75rem;top:38.5rem;width:6.5rem;height:1.75rem;">S-9 ENGINE</button>
+  <button type="button" class="apc-cell apc-chip" id="ctl-refsys-chip" style="left:21.75rem;top:40.75rem;width:6.5rem;height:2.25rem;">REF SYS</button>
   <div class="apc-cell apc-ctl-label" id="ctl-padsrc-title" style="left:72.5rem;top:28.75rem;width:6rem;height:1rem;">PAD SOURCE</div>
   <button type="button" class="apc-cell apc-chip" id="ctl-padsrc-0" style="left:72.5rem;top:30rem;width:6rem;height:1.5rem;">MPC</button>
   <button type="button" class="apc-cell apc-chip" id="ctl-padsrc-1" style="left:72.5rem;top:31.75rem;width:6rem;height:1.5rem;">S-9 PADS</button>
@@ -2346,6 +2385,130 @@ window.__juce__.invoke = function (name) {
                 "Matrix destination. DRIVE feeds the NAM input; CUTOFF shapes its output.";
   }
 
+  /* ------------------------------------------------------------- mode menu --
+     Controls with three or more modes: a click shows all of them, one more
+     click sets one. The wheel (or shift-click) steps through them, both ways. */
+
+  var modeMenu = null;
+
+  function closeModeMenu() {
+    if (!modeMenu) return;
+    var m = modeMenu;
+    modeMenu = null;
+    document.removeEventListener("pointerdown", m.away, true);
+    document.removeEventListener("keydown", m.key, true);
+    window.removeEventListener("resize", closeModeMenu);
+    if (m.node.parentNode) m.node.parentNode.removeChild(m.node);
+  }
+
+  /* rect: the control on screen. current: the lit entry (-1 = none). */
+  function openModeMenu(owner, rect, title, names, current, choose) {
+    var again = modeMenu && modeMenu.owner === owner;
+    closeModeMenu();
+    if (again) return;                       // a second click on the control closes it
+
+    var node = document.createElement("div");
+    node.className = "mode-menu";
+    node.setAttribute("role", "listbox");
+    var head = document.createElement("div");
+    head.className = "mode-menu-title";
+    head.textContent = title;
+    node.appendChild(head);
+
+    var focus = current;
+    var items = names.map(function (name, i) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "mode-menu-item" + (i === current ? " is-on" : "");
+      b.setAttribute("role", "option");
+      b.setAttribute("aria-selected", i === current ? "true" : "false");
+      b.textContent = name;
+      b.addEventListener("click", function (e) {
+        e.preventDefault();
+        closeModeMenu();
+        choose(i);
+      });
+      b.addEventListener("pointerenter", function () { mark(i); });
+      node.appendChild(b);
+      return b;
+    });
+
+    function mark(i) {
+      focus = i;
+      items.forEach(function (b, k) { b.classList.toggle("is-focus", k === i); });
+    }
+
+    document.body.appendChild(node);
+    var size = node.getBoundingClientRect();
+    var top = rect.bottom + 4;
+    if (top + size.height > window.innerHeight - 4) top = Math.max(4, rect.top - size.height - 4);
+    node.style.left = clamp(rect.left + rect.width / 2 - size.width / 2, 4,
+                            Math.max(4, window.innerWidth - size.width - 4)) + "px";
+    node.style.top = Math.min(top, Math.max(4, window.innerHeight - size.height - 4)) + "px";
+
+    modeMenu = {
+      owner: owner, node: node,
+      away: function (e) {
+        if (node.contains(e.target)) return;
+        var inside = e.clientX >= rect.left && e.clientX <= rect.right &&
+                     e.clientY >= rect.top && e.clientY <= rect.bottom;
+        if (!inside) closeModeMenu();        // on the control itself its own click closes it
+      },
+      key: function (e) {
+        var n = items.length;
+        if (e.key === "Escape") closeModeMenu();
+        else if (e.key === "ArrowDown") mark((focus + 1) % n);
+        else if (e.key === "ArrowUp") mark(((focus < 0 ? 0 : focus) + n - 1) % n);
+        else if (e.key === "Enter" && focus >= 0) { closeModeMenu(); choose(focus); }
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    document.addEventListener("pointerdown", modeMenu.away, true);
+    document.addEventListener("keydown", modeMenu.key, true);
+    window.addEventListener("resize", closeModeMenu);
+  }
+
+  /* One step per wheel notch; a trackpad's many small events count as one. */
+  var wheelStep = { sum: 0, at: 0 };
+
+  function modeWheel(e, step) {
+    e.preventDefault();
+    var now = Date.now();
+    if (now - wheelStep.at > 250) wheelStep.sum = 0;
+    wheelStep.at = now;
+    wheelStep.sum += e.deltaMode ? e.deltaY * 40 : e.deltaY;
+    if (Math.abs(wheelStep.sum) < 60) return;
+    var way = wheelStep.sum > 0 ? 1 : -1;
+    wheelStep.sum = 0;
+    closeModeMenu();
+    step(way);
+  }
+
+  /* The page asks the engine for its state five times a second. An answer that
+     was already on its way when a mode was set still shows the old one. */
+  var HOLD_MS = 600;
+
+  /* Several changes in a row: only the answer to the last one is painted. */
+  var asked = {};
+  function ask(what) { asked[what] = (asked[what] || 0) + 1; return asked[what]; }
+  function newest(what, ticket) { return asked[what] === ticket; }
+
+  function hold(what, value) {
+    state.held = state.held || {};
+    state.held[what] = { value: value, until: Date.now() + HOLD_MS };
+  }
+
+  function heldOr(what, fromEngine) {
+    var h = state.held && state.held[what];
+    if (!h) return fromEngine;
+    if (h.value === fromEngine || Date.now() > h.until) { delete state.held[what]; return fromEngine; }
+    return h.value;
+  }
+
+  var MENU_TITLES = { matrix_dest: "NAM MATRIX TARGET" };
+
   function bindFlip(id, choices, paint, onSelect) {
     var ctl = el("ctl-" + id);
     if (!ctl) return;
@@ -2355,32 +2518,39 @@ window.__juce__.invoke = function (name) {
 
     paint(current);
 
-    ctl.addEventListener("click", function (e) {
-      if (id === "matrix_dest") current = matrixSelected();
+    function now() { return id === "matrix_dest" ? matrixSelected() : current; }
 
-      var total = choices.length;
-      var delta = e.shiftKey ? -1 : 1;
-      var next = ((current + delta) % total + total) % total;
+    function set(next) {
       current = next;
+      hold(id, next);
 
       /* An onSelect handler may own the choice entirely. Returning false from
          it means "do not also write the global combo" - the NAM destination
          does this while a pad is being edited, so a pad edit cannot move the
          global destination. Engine mode returns undefined and still updates
          its combo, which is what commits the parameter. */
-      var handled = false;
-
-      if (onSelect) {
-        handled = onSelect(next) === false;
-      }
-
+      var handled = onSelect ? onSelect(next) === false : false;
       if (combo && !handled) {
         try { combo.setChoiceIndex(next); } catch (err) {}
       }
-
       paint(next);
+    }
+
+    ctl.addEventListener("click", function (e) {
       e.preventDefault();
+      var total = choices.length;
+      if (e.shiftKey) { closeModeMenu(); set((now() + total - 1) % total); }
+      else if (total < 3) set((now() + 1) % total);
+      else openModeMenu(id, ctl.getBoundingClientRect(), MENU_TITLES[id] || "", choices, now(), set);
     });
+
+    // The wheel stops at both ends: one notch too many cannot jump to the other side.
+    ctl.addEventListener("wheel", function (e) {
+      modeWheel(e, function (way) {
+        var next = clamp(now() + way, 0, choices.length - 1);
+        if (next !== now()) set(next);
+      });
+    }, { passive: false });
 
     if (combo) {
       combo.valueChangedEvent.addListener(function () {
@@ -2398,6 +2568,7 @@ window.__juce__.invoke = function (name) {
 
   function applySnapshot(snap) {
     state.snapshot = snap;
+    if (typeof snap.padSource === "number") snap.padSource = heldOr("padSource", snap.padSource);
 
     state.bank = typeof snap.bank === "number" ? snap.bank : 0;
     state.selectedPad = typeof snap.selectedPad === "number" ? snap.selectedPad : 0;
@@ -2409,7 +2580,8 @@ window.__juce__.invoke = function (name) {
       if (typeof snap.matrixAmount === "number") state.matrix.amount = snap.matrixAmount;
     }
 
-    paintEngine(typeof snap.engineMode === "number" ? snap.engineMode : 0);
+    snap.engineMode = heldOr("engine_mode", typeof snap.engineMode === "number" ? snap.engineMode : 0);
+    paintEngine(snap.engineMode);
     paintDest(currentDestIndex());
 
     var bits = snap.bits || 12;
@@ -2498,18 +2670,27 @@ window.__juce__.invoke = function (name) {
   }
 
   function bindPadSource() {
+    function set(index) {
+      hold("padSource", index);
+      if (state.snapshot) {
+        state.snapshot.padSource = index;
+        paintPadSource(state.snapshot);
+        updatePads(state.snapshot);
+        updateLcdPad(state.snapshot);
+      }
+      invoke("setPadSource", index);
+      toast("PAD SOURCE · " + PAD_SOURCES[index] + " · " + PAD_SOURCE_HELP[index]);
+    }
     PAD_SOURCES.forEach(function (label, index) {
-      on("ctl-padsrc-" + index, function () {
-        invoke("setPadSource", index).then(function () {
-          if (state.snapshot) {
-            state.snapshot.padSource = index;
-            paintPadSource(state.snapshot);
-            updatePads(state.snapshot);
-            updateLcdPad(state.snapshot);
-          }
+      on("ctl-padsrc-" + index, function () { set(index); });
+      var chip = el("ctl-padsrc-" + index);
+      if (chip) chip.addEventListener("wheel", function (e) {
+        modeWheel(e, function (way) {
+          var now = padSourceOf(state.snapshot);
+          var next = clamp(now + way, 0, PAD_SOURCES.length - 1);
+          if (next !== now) set(next);
         });
-        toast("PAD SOURCE · " + label + " · " + PAD_SOURCE_HELP[index]);
-      });
+      }, { passive: false });
     });
   }
 
@@ -2945,12 +3126,14 @@ window.__juce__.invoke = function (name) {
       state.pad.padMatrixAmount = amount;
       state.pad.elasticMemory = true;
 
+      var padTicket = ask("pad");
       invoke("setPadState", state.selectedPad, {
         elasticMemory: true,
         padMatrixDest: dest,
         padMatrixAmount: amount,
         padMatrixAmounts: amounts
       }).then(function (info) {
+        if (!newest("pad", padTicket)) return;
         if (info && info.ok) state.pad = info;
         paintDest(dest);
         paintParam("matrix_amount");
@@ -2966,7 +3149,9 @@ window.__juce__.invoke = function (name) {
     state.matrix = state.matrix || {};
     state.matrix.dest = dest;
 
+    var ticket = ask("dest");
     invoke("selectMatrixDest", dest).then(function (m) {
+      if (!newest("dest", ticket)) return;
       if (m) state.matrix = m;
       paintDest(dest);
       paintParam("matrix_amount");
@@ -3078,8 +3263,9 @@ window.__juce__.invoke = function (name) {
     state.groove = g;
     drawWave();
 
+    var ticket = ask("groove");
     invoke("setGrooveState", patch).then(function (info) {
-      if (info) state.groove = info;
+      if (info && newest("groove", ticket)) state.groove = info;
       if (message) toast(message);
       drawWave();
     });
@@ -3095,7 +3281,7 @@ window.__juce__.invoke = function (name) {
       value: function (g) { return fmtSwing(g.swingPlayed !== undefined ? g.swingPlayed : g.swing); },
       drag: true, help: "DRAG = SWING · 50 % STRAIGHT … 66 % TRIPLET" },
     { id: "grid",   label: "GRID",   value: function (g) { return GRID_NAMES[g.grid] || "16THS"; },
-      help: "CLICK = SWING ON 8THS / 16THS / 32NDS" },
+      help: "SWING ON 8THS / 16THS / 32NDS" },
     { id: "steps",  label: "STEPS",  value: function (g) { return STEP_NAMES[g.steps] || "1 %"; },
       help: "FREE · WHOLE % LIKE THE MACHINES · CLASSIC 50/54/58/62/66/71/75" },
     { id: "ppq96",  label: "96 PPQ", value: function (g) { return g.ppq96 ? "ON" : "OFF"; },
@@ -3108,7 +3294,7 @@ window.__juce__.invoke = function (name) {
     { id: "live",   label: "LIVE",   value: function (g) { return g.live ? "ON" : "OFF"; },
       help: "SWING LIVE PLAYING / PAD CLICKS WHEN THE DAW IS STOPPED" },
     { id: "layout", label: "LAYOUT", value: function () { return LAYOUT_NAMES[state.grooveLayout || 0]; },
-      help: "CLICK = APPLY NEXT LAYOUT TO THIS BANK'S PADS" },
+      help: "PICK A LAYOUT FOR THIS BANK'S PADS" },
     { id: "agr",    label: "TO LIVE", value: function () { return ".AGR"; },
       help: "DRAG INTO ABLETON'S GROOVE POOL" }
   ];
@@ -3253,8 +3439,9 @@ window.__juce__.invoke = function (name) {
     drawWave();
     paintParam("swing");
 
+    var ticket = ask("pad");
     invoke("setPadState", state.selectedPad, patch).then(function (info) {
-      if (info && info.ok) {
+      if (info && info.ok && newest("pad", ticket)) {
         state.pad = info;
         drawWave();
         paintParam("swing");
@@ -3262,7 +3449,7 @@ window.__juce__.invoke = function (name) {
     });
   }
 
-  /* Press on a groove cell: clicks cycle, vertical drags change values. */
+  /* Press on a groove cell: a click shows its modes, vertical drags change values. */
   function grooveCellDown(kind, index, e) {
     state.grooveDrag = { kind: kind, index: index, y: e.clientY, moved: false,
                          start: grooveDragStart(kind, index), x: e.clientX };
@@ -3332,63 +3519,98 @@ window.__juce__.invoke = function (name) {
     }
   }
 
-  function grooveCellUp() {
+  /* The groove cells that have modes: names, the one in use, and how to set one.
+     Shared by the click menu and the wheel. */
+  function grooveModes(kind, index) {
+    if (kind === "global") {
+      var g = grooveState();
+      switch (GROOVE_CELLS[index].id) {
+        case "grid": return { names: GRID_NAMES, current: g.grid || 0, set: function (i) {
+          setGroove({ grid: i }, "SWING GRID · " + GRID_NAMES[i]); } };
+        case "steps": return { names: STEP_NAMES, current: g.steps || 0, set: function (i) {
+          setGroove({ steps: i }, "SWING STEPS · " + STEP_NAMES[i]); } };
+        case "early": return { names: EARLY_NAMES, current: g.early || 0, set: function (i) {
+          setGroove({ early: i }, i === 0 ? "EARLY OFF · NO EXTRA LATENCY"
+                                : (i === 1 ? "EARLY ON · 25 MS LATENCY · NOTES CAN MOVE EARLY"
+                                           : "EARLY CENTRED · SWING SPLIT AROUND THE GRID")); } };
+        case "ppq96": return { names: ["OFF", "ON"], current: g.ppq96 ? 1 : 0, set: function (i) {
+          setGroove({ ppq96: i === 1 }, i ? "96 PPQ GRID ON · MPC TIMING" : "96 PPQ GRID OFF"); } };
+        case "live": return { names: ["OFF", "ON"], current: g.live ? 1 : 0, set: function (i) {
+          setGroove({ live: i === 1 }, i ? "LIVE SWING ON · PLAYING IS SWUNG WHEN STOPPED" : "LIVE SWING OFF"); } };
+        /* A layout rewrites the bank's pads, so only a click on its name applies it. */
+        case "layout": return { names: LAYOUT_NAMES, noWheel: true,
+                                current: state.grooveLayout === undefined ? -1 : state.grooveLayout, set: function (i) {
+          state.grooveLayout = i;
+          invoke("applyGrooveLayout", i).then(function () {
+            toast("BANK " + String.fromCharCode(65 + state.bank) + " · LAYOUT " + LAYOUT_NAMES[i]);
+            loadPadDetail();
+            drawWave();
+          }); } };
+      }
+      return null;
+    }
+
+    if (!state.pad) return null;
+    var p = state.pad;
+    var pad = "PAD " + pad2(state.selectedPad + 1);
+    switch (PAD_GROOVE_CELLS[index].id) {
+      case "pswing": return { names: PAD_SWING_MODES, current: p.swingMode || 0, set: function (i) {
+        commitPadGroove({ swingMode: i });
+        toast(pad + " SWING · " + PAD_SWING_MODES[i]); } };
+      case "pppq": return { names: PPQ_MODES, current: p.ppqMode || 0, set: function (i) {
+        commitPadGroove({ ppqMode: i });
+        toast(pad + " 96 PPQ · " + PPQ_MODES[i]); } };
+    }
+    return null;
+  }
+
+  function grooveCellRect(kind, index) {
+    var canvas = document.getElementById("wave-canvas");
+    var r = canvas.getBoundingClientRect();
+    var pad = kind === "pad";
+    var range = pad ? padGrooveRange(r.width) : groovePageRange(r.width);
+    var g = cellGeometry(range[0], range[1], r.height, (pad ? PAD_GROOVE_CELLS : GROOVE_CELLS).length, index);
+    return { left: r.left + g.x, right: r.left + g.x + g.w, width: g.w,
+             top: r.top + r.height * 0.23, bottom: r.top + r.height * 0.93 };
+  }
+
+  /* The groove cell under the mouse, or null when another page is showing. */
+  function grooveCellUnder(e, canvas) {
+    var r = canvas.getBoundingClientRect();
+    var kind = state.grooveOpen ? "global"
+             : (state.matrixOpen && padEditing() && e.clientX - r.left > r.width * MATRIX_SPLIT) ? "pad" : null;
+    if (!kind) return null;
+    var index = cellAt(e, canvas, kind === "pad" ? padGrooveRange(r.width) : groovePageRange(r.width),
+                       (kind === "pad" ? PAD_GROOVE_CELLS : GROOVE_CELLS).length);
+    return index < 0 ? null : { kind: kind, index: index };
+  }
+
+  function grooveCellUp(e) {
     var d = state.grooveDrag;
     state.grooveDrag = null;
     if (!d) return;
 
-    if (d.kind === "global") {
-      var id = GROOVE_CELLS[d.index].id;
-      if (id === "swing") { endParamDrag("swing"); refreshGroove(); return; }
-      if (d.moved) return;
+    var id = (d.kind === "global" ? GROOVE_CELLS : PAD_GROOVE_CELLS)[d.index].id;
+    if (id === "swing") { endParamDrag("swing"); refreshGroove(); return; }
+    if (d.moved || (e && e.type === "pointercancel")) return;
 
-      var g = grooveState();
-      if (id === "grid") setGroove({ grid: ((g.grid || 0) + 1) % 3 }, "SWING GRID · " + GRID_NAMES[((g.grid || 0) + 1) % 3]);
-      else if (id === "steps") setGroove({ steps: ((g.steps || 0) + 1) % 3 }, "SWING STEPS · " + STEP_NAMES[((g.steps || 0) + 1) % 3]);
-      else if (id === "ppq96") setGroove({ ppq96: !g.ppq96 }, g.ppq96 ? "96 PPQ GRID OFF" : "96 PPQ GRID ON · MPC TIMING");
-      else if (id === "live") setGroove({ live: !g.live }, g.live ? "LIVE SWING OFF" : "LIVE SWING ON · PLAYING IS SWUNG WHEN STOPPED");
-      else if (id === "early") {
-        var next = ((g.early || 0) + 1) % 3;
-        setGroove({ early: next }, next === 0 ? "EARLY OFF · NO EXTRA LATENCY"
-                                 : (next === 1 ? "EARLY ON · 25 MS LATENCY · NOTES CAN MOVE EARLY"
-                                               : "EARLY CENTRED · SWING SPLIT AROUND THE GRID"));
-      } else if (id === "layout") {
-        var layout = ((state.grooveLayout === undefined ? -1 : state.grooveLayout) + 1) % 3;
-        state.grooveLayout = layout;
-        invoke("applyGrooveLayout", layout).then(function () {
-          toast("BANK " + String.fromCharCode(65 + state.bank) + " · LAYOUT " + LAYOUT_NAMES[layout]);
-          loadPadDetail();
-          drawWave();
-        });
-      } else if (id === "agr") {
-        toast("DRAG .AGR INTO ABLETON'S GROOVE POOL");
-      } else if (id === "accent") {
-        toast("DRAG UP / DOWN · ACCENT ON SWUNG NOTES");
-      }
-      return;
-    }
-
-    if (d.moved) return;
-
-    var p = state.pad || {};
-    var pid = PAD_GROOVE_CELLS[d.index].id;
-    if (pid === "pswing") {
-      // FOLLOW -> OWN -> OFF -> FOLLOW
-      var order = [2, 0, 1];
-      var mode = order[(p.swingMode || 0)];
-      commitPadGroove({ swingMode: mode });
-      toast("PAD " + pad2(state.selectedPad + 1) + " SWING · " + PAD_SWING_MODES[mode]);
-    } else if (pid === "pppq") {
-      var pm = ((p.ppqMode || 0) + 1) % 3;
-      commitPadGroove({ ppqMode: pm });
-      toast("PAD " + pad2(state.selectedPad + 1) + " 96 PPQ · " + PPQ_MODES[pm]);
-    } else if (pid === "nudge") {
-      toast("DRAG UP = LATER · DOWN = EARLIER (NEEDS EARLY)");
-    }
+    var modes = grooveModes(d.kind, d.index);
+    if (modes) {
+      var n = modes.names.length;
+      if (e && e.shiftKey) { closeModeMenu(); modes.set((Math.max(0, modes.current) + n - 1) % n); }
+      else if (n < 3) modes.set((modes.current + 1) % n);
+      else openModeMenu(d.kind + d.index, grooveCellRect(d.kind, d.index),
+                        (d.kind === "pad" ? "PAD " + pad2(state.selectedPad + 1) + " " : "") +
+                        (d.kind === "pad" ? PAD_GROOVE_CELLS : GROOVE_CELLS)[d.index].label,
+                        modes.names, modes.current, modes.set);
+    } else if (id === "agr") toast("DRAG .AGR INTO ABLETON'S GROOVE POOL");
+    else if (id === "accent") toast("DRAG UP / DOWN · ACCENT ON SWUNG NOTES");
+    else if (id === "nudge") toast("DRAG UP = LATER · DOWN = EARLIER (NEEDS EARLY)");
   }
 
   function toggleGroovePage(open) {
     state.grooveOpen = open === undefined ? !state.grooveOpen : open;
+    if (state.grooveOpen && state.mode === "matrix") state.mode = state.pageBefore || "trim";
 
     if (state.grooveOpen) {
       state.matrixOpen = false;
@@ -3989,9 +4211,9 @@ window.__juce__.invoke = function (name) {
       }
     });
 
-    function finish() {
+    function finish(e) {
       if (state.grooveDrag) {
-        grooveCellUp();
+        grooveCellUp(e);
         return;
       }
 
@@ -4016,6 +4238,16 @@ window.__juce__.invoke = function (name) {
         envDecayTouched = false;
       }
     }
+
+    canvas.addEventListener("wheel", function (e) {
+      var cell = grooveCellUnder(e, canvas);
+      var modes = cell && grooveModes(cell.kind, cell.index);
+      if (!modes || modes.noWheel) return;
+      modeWheel(e, function (way) {
+        var next = clamp(modes.current + way, 0, modes.names.length - 1);
+        if (next !== modes.current) modes.set(next);
+      });
+    }, { passive: false });
 
     canvas.addEventListener("pointerup", finish);
     canvas.addEventListener("pointercancel", finish);
@@ -4366,12 +4598,13 @@ window.__juce__.invoke = function (name) {
       state.matrixOpen = !state.matrixOpen;
 
       if (state.matrixOpen) {
+        if (state.mode !== "matrix") state.pageBefore = state.mode;
         state.mode = "matrix";
         if (!state.matrix) refreshMatrix();
         if (!state.pad) loadPadDetail();
       } else {
         state.padEdit = false;
-        state.mode = "trim";
+        state.mode = state.pageBefore || "trim";
         paintAllParams();
       }
 
@@ -4387,6 +4620,8 @@ window.__juce__.invoke = function (name) {
 
         state.grooveOpen = false;
         state.matrixOpen = true;
+        if (state.mode !== "matrix") state.pageBefore = state.mode;
+        state.mode = "matrix";
         state.padEdit = !state.padEdit;
 
         if (state.padEdit) {
@@ -4421,13 +4656,13 @@ window.__juce__.invoke = function (name) {
     on("ctl-nam-load", function () { invoke("loadNamModel"); });
     bindNamDrop();
 
-    // v1.5.0 CLASSIC SEQ: the three pop-out windows.
-    on("ctl-seqwin-chip", function () { invoke("openWindow", "seq"); });
-    on("ctl-swingwin-chip", function () { invoke("openWindow", "swing"); });
-    on("ctl-progwin-chip", function () { invoke("openWindow", "program"); });
-    on("ctl-libwin-chip", function () { invoke("openWindow", "library"); });
-    on("ctl-s9win-chip", function () { invoke("openWindow", "s9"); });
-    on("ctl-refsys-chip", function () { invoke("openWindow", "refsys"); });
+    // v1.5.0 CLASSIC SEQ: pages in this window (right-click: their own windows).
+    bindPage("ctl-seqwin-chip", "seq");
+    bindPage("ctl-swingwin-chip", "swing");
+    bindPage("ctl-progwin-chip", "program");
+    bindPage("ctl-libwin-chip", "library");
+    bindPage("ctl-s9win-chip", "s9");
+    bindPage("ctl-refsys-chip", "refsys");
     bindPadSource();
 
     on("ctl-nam-bypass", function () {
@@ -4522,10 +4757,10 @@ window.__juce__.invoke = function (name) {
     if (swingKnob) swingKnob.classList.toggle("is-armed", !!state.grooveOpen);
 
     if (state.grooveOpen) {
-      setText("ctl-wave-hint", "GROOVE · CLICK = CHANGE · DRAG = AMOUNT · RIGHT-CLICK SWING = CLOSE");
+      setText("ctl-wave-hint", "GROOVE · CLICK = PICK MODE · WHEEL = STEP · DRAG = AMOUNT · RIGHT-CLICK SWING = CLOSE");
     } else if (state.matrixOpen) {
       setText("ctl-wave-hint", state.padEdit
-        ? "PAD EDIT · KNOBS + DRAG EDIT PAD · GROOVE: CLICK = MODE · DRAG = AMOUNT"
+        ? "PAD EDIT · KNOBS + DRAG EDIT PAD · GROOVE: CLICK / WHEEL = MODE · DRAG = AMOUNT"
         : "NAM MATRIX · CLICK SLOT · DRAG = AMOUNT · RIGHT-CLICK NAM = PAD EDIT");
     } else {
       setText("ctl-wave-hint", state.mode === "trim"
@@ -4534,6 +4769,18 @@ window.__juce__.invoke = function (name) {
           ? "CLICK = ADD PIN · DRAG = MOVE TARGET · ALT-CLICK = DELETE"
           : "DRAG A / D / S / R HANDLES · ALT-CLICK PAD = MEMORY");
     }
+  }
+
+  /* A page chip: click = in this window, right-click = its own window. */
+  function bindPage(id, page) {
+    on(id, function () { invoke("openWindow", page); });
+    var chip = el(id);
+    if (!chip) return;
+    chip.title = "Click: open here. Right-click: open as its own window.";
+    chip.addEventListener("contextmenu", function (e) {
+      e.preventDefault();
+      invoke("openWindow", page, true);
+    });
   }
 
   function on(id, handler) {

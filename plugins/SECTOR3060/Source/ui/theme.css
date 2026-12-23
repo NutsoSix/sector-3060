@@ -810,3 +810,42 @@
   font-size: .4rem;
   letter-spacing: .04em;
 }
+
+/* ---- mode menu: every mode of a control at once ---------------------------- */
+
+.mode-menu {
+  position: fixed;
+  z-index: 9999;
+  min-width: 9rem;
+  padding: .3rem;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: linear-gradient(180deg, #1A1D23, #0B0D11);
+  box-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .7);
+  font-family: var(--font-ui);
+}
+
+.mode-menu-title {
+  padding: .15rem .5rem .3rem;
+  color: var(--deck-ink-2);
+  font-size: .5rem;
+  font-weight: 700;
+}
+
+.mode-menu-item {
+  display: block;
+  width: 100%;
+  min-height: 1.35rem;
+  padding: .2rem .5rem;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: none;
+  color: var(--deck-ink);
+  font: 700 .625rem var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mode-menu-item.is-focus { border-color: var(--rule-2); background: rgba(255, 255, 255, .08); }
+.mode-menu-item.is-on { background: rgba(255, 178, 62, .16); color: var(--accent); }
+.mode-menu-item.is-on::after { content: "●"; float: right; }

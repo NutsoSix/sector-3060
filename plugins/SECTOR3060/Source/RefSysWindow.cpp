@@ -1,5 +1,6 @@
 #include "RefSysWindow.h"
 
+#include "MainPages.h"
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
 
@@ -9,7 +10,8 @@ const juce::Colour kBg (0xff0b0d12), kPanel (0xff151922), kInk (0xffd8dde8),
                    kDim (0xff7d8597), kCyan (0xff38d9f5), kPink (0xffff3fa4);
 }
 
-class RefSysWindow::Content final : public juce::Component
+class RefSysWindow::Content final : public juce::Component,
+                                    public FitsMainPage
 {
 public:
     explicit Content (MPC3060AudioProcessor& p)
@@ -54,6 +56,9 @@ public:
         setSize (520, 300);
     }
 
+    void fitInto (int, int) override { setSize (520, 300); }
+    float largest() const override { return 1.7f; }
+
     void paint (juce::Graphics& g) override
     {
         g.fillAll (kBg);
@@ -89,10 +94,11 @@ private:
     juce::TooltipWindow tips { this, 600 };
 };
 
-RefSysWindow::RefSysWindow (MPC3060AudioProcessorEditor& o, MPC3060AudioProcessor& p)
-    : juce::DocumentWindow ("SECTOR 3060 - REF SYS", kBg, juce::DocumentWindow::closeButton | juce::DocumentWindow::minimiseButton),
+RefSysWindow::RefSysWindow (MPC3060AudioProcessorEditor& o, MPC3060AudioProcessor& p, bool docked)
+    : juce::DocumentWindow ("SECTOR 3060 - REF SYS", kBg, juce::DocumentWindow::closeButton | juce::DocumentWindow::minimiseButton, ! docked),
       owner (o)
 {
+    if (docked) { setDropShadowEnabled (false); setContentOwned (new Content (p), false); return; }
     setUsingNativeTitleBar (true);
     setContentOwned (new Content (p), true);
     setResizable (false, false);

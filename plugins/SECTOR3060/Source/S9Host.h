@@ -45,7 +45,7 @@ private:
 class S9Window final : public juce::DocumentWindow
 {
 public:
-    S9Window (MPC3060AudioProcessorEditor& owner, MPC3060AudioProcessor& processor);
+    S9Window (MPC3060AudioProcessorEditor& owner, MPC3060AudioProcessor& processor, bool docked = false);
     ~S9Window() override;
     void closeButtonPressed() override;
     void activeWindowStatusChanged() override;
