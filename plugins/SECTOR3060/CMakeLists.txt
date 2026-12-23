@@ -90,7 +90,7 @@ juce_add_plugin(SECTOR3060
     PLUGIN_CODE S306
     FORMATS ${PLUGIN_FORMATS}
     PRODUCT_NAME "SECTOR 3060"
-    VERSION 1.7.0
+    VERSION 1.8.0
     DESCRIPTION "SECTOR 3060 - MPC 3060 drum sampler and sequencer merged with the SECTOR-9 legacy disk sampler engine"
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
@@ -299,4 +299,11 @@ if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Tests/SECTOR3060UiHost.cpp")
     target_include_directories(SECTOR3060UiHost PRIVATE $<TARGET_PROPERTY:SECTOR3060,INCLUDE_DIRECTORIES>)
     target_compile_definitions(SECTOR3060UiHost PRIVATE $<TARGET_PROPERTY:SECTOR3060,COMPILE_DEFINITIONS>)
     target_link_libraries(SECTOR3060UiHost PRIVATE SECTOR3060)
+endif()
+
+# Fine velocity in the VST3 (Source/midi2).
+include("${CMAKE_CURRENT_SOURCE_DIR}/Source/midi2/Midi2.cmake")
+notedetail_enable(SECTOR3060 VELOCITY_ONLY)
+if(TARGET SECTOR3060Tests AND WIN32)
+    notedetail_add_test(SECTOR3060Vst3NoteTest)
 endif()

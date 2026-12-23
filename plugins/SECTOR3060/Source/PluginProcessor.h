@@ -10,6 +10,7 @@
 #include <memory>
 #include <vector>
 
+#include "midi2/NoteDetail.h"
 #include "dsp/Params.h"
 #include "dsp/PadRig.h"
 #include "dsp/ReferenceSystem.h"
@@ -257,6 +258,7 @@ private:
     void renderSeqBlock (double ppqStart, double blockBeats, double samplesPerBeat,
                          bool running, int early, int numSamples);
     void mapLevels (int& programPad, float& velocity, int& varType, float& varValue) const noexcept;
+    notedetail::Reader noteDetail;       // velocity finer than MIDI 1.0 (Source/midi2)
     void recordHit (double ppq, int programPad, float velocity, int varType, float varValue, bool on);
     void renderClick (float* outL, float* outR, int numSamples);
     void updatePadSnapshotFromSample (int slot, bool missing);
@@ -465,7 +467,7 @@ private:
 
     // recorded notes, audio -> message thread
     struct RecNote { int seq = 0; int track = 0; int tick = 0; int pad = 0; int vel = 100;
-                     bool on = true; int varType = -1; float varValue = 0.0f; };
+                     bool on = true; int varType = -1; float varValue = 0.0f; float velFine = 0.0f; };
     static constexpr int kRecCapacity = 1024;
     std::array<RecNote, kRecCapacity> recFifo {};
     std::atomic<int> recWrite { 0 };

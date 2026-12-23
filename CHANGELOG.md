@@ -3,6 +3,14 @@
 SECTOR 3060 is MPC 3060 (v1.6.0) and SECTOR-9 (v0.3.1, commit 81f2776) in one
 plugin. The MPC 3060 history below is kept as it was.
 
+## 1.8.0 — finer velocity
+
+- **Velocity finer than 127 steps.** When the DAW sends it (MIDI 2.0 keyboards,
+  VST3 hosts with high-resolution velocity, or MIDI CC 88), the pads play it as
+  it is, and the sequencer records and keeps it. Changing a note's velocity by
+  hand sets a plain 1-127 value again. MIDI file export stays 1-127.
+- Ordinary MIDI and existing sessions play as before.
+
 ## 1.7.0 — FORMANT and the pad controls work
 
 - **Fixed:** on a captured pad (**M** badge: Alt-click, or any pad opened in PAD

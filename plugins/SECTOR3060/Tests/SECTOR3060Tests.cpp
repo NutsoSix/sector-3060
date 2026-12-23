@@ -2421,6 +2421,20 @@ void testBarEdits()
     check (t.barTicks() == 336, "7/8 bar = 336 ticks");
 }
 
+void testFineVelocity()
+{
+    using namespace mpc::seq;
+    Event e; e.vel = 64; e.velFine = 64.4f;
+    const auto back = eventFromVar (eventToVar (e));
+    check (std::abs (back.velocity127() - 64.4f) < 1.0e-5f, "a recorded velocity keeps its fraction in the session");
+    auto edited = back; edited.vel = 90;
+    check (edited.velocity127() == 90.0f, "a velocity set by hand plays exactly as set");
+    Event plain; plain.vel = 64;
+    check (eventToVar (plain).size() == 11 && plain.velocity127() == 64.0f, "MIDI 1.0 notes are stored as before");
+    auto old = eventToVar (plain);
+    check (eventFromVar (old).velocity127() == 64.0f, "older sessions load unchanged");
+}
+
 void testModelJsonAndMidi()
 {
     using namespace mpc::seq;
@@ -3037,6 +3051,7 @@ int main()
     testMuteSoloProbability();
     testRollFlamAccentHumanize();
     testBarEdits();
+    testFineVelocity();
     testModelJsonAndMidi();
     testBakeAndLevels();
     testVoiceFilterAndOutput();

@@ -1,6 +1,6 @@
 # SECTOR 3060 — User Manual
 
-Version 1.7.0 (MPC 3060 1.6.0 + SECTOR-9 0.3.1) · Windows VST3 + Standalone · Built with Audio Plugin
+Version 1.8.0 (MPC 3060 1.6.0 + SECTOR-9 0.3.1) · Windows VST3 + Standalone · Built with Audio Plugin
 Coder (APC)
 
 SECTOR 3060 is a vintage-style drum sampler: 16 pads × 4 banks, a switchable
@@ -24,7 +24,7 @@ Akai Professional.
 
 ### Installer
 
-Run `SECTOR3060-1.7.0-Windows-Setup.exe` and follow the prompts. The installer
+Run `SECTOR3060-1.8.0-Windows-Setup.exe` and follow the prompts. The installer
 offers these components:
 
 | Component | What it installs | Default location |
@@ -346,6 +346,12 @@ native path in place and reports the error.
 ---
 
 ## 9. MPC groove, imported samples and Ableton (v1.4.0)
+
+### Finer velocity (MIDI 2.0)
+Velocity finer than the 127 steps of MIDI 1.0 is played as sent and recorded by
+the sequencer, when your DAW passes it to the plugin (or a controller sends
+CC 88). There is nothing to switch on. A velocity you set by hand in STEP or GRID
+is a plain 1-127 value.
 
 ### MPC swing on DAW MIDI
 

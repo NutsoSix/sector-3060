@@ -72,6 +72,7 @@ struct Event
     int   tick = 0;          // where it was played / entered, 0 … length-1
     int   pad = 0;           // 0 … 63 inside the track's program
     int   vel = 100;         // 1 … 127
+    float velFine = 0.0f;    // the same velocity unrounded (0 … 127); counts only while it still rounds to vel
     int   dur = 0;           // ticks; 0 = one-shot (no note-off)
     int   prob = 100;        // % chance to play
     int   nudge = 0;         // ticks, -48 … +48
@@ -80,6 +81,12 @@ struct Event
     bool  accent = false;
     int   varType = VarNone;
     float varValue = 0.0f;   // semitones / decay x / filter Hz
+
+    float velocity127() const
+    {
+        const int v = juce::jlimit (1, 127, vel);
+        return velFine > 0.0f && (int) std::lround (velFine) == v ? velFine : (float) v;
+    }
 };
 
 struct TimingCorrect
@@ -274,7 +281,7 @@ void expandEvent (const Event& e, int eventIndex, int trackIndex, const Track& t
     bool swung = false;
     double t = correctedTick (e, tr.tc, ctx, pg, swung);
 
-    float vel = (float) juce::jlimit (1, 127, e.vel) / 127.0f;
+    float vel = e.velocity127() / 127.0f;
     vel *= (float) juce::jlimit (0, 200, tr.level) / 100.0f;
 
     if (e.accent)
@@ -724,6 +731,8 @@ inline juce::var eventToVar (const Event& e)
 {
     juce::Array<juce::var> a { e.tick, e.pad, e.vel, e.dur, e.prob, e.nudge, e.roll, e.flam,
                                e.accent ? 1 : 0, e.varType, (double) e.varValue };
+    if (e.velocity127() != (float) e.vel)
+        a.add ((double) e.velFine);      // 12th value, only when there is something to keep
     return a;
 }
 
@@ -744,6 +753,7 @@ inline Event eventFromVar (const juce::var& v)
         e.accent = at (8, 0) != 0.0;
         e.varType = juce::jlimit (-1, 2, (int) at (9, -1));
         e.varValue = (float) at (10, 0.0);
+        e.velFine = (float) juce::jlimit (0.0, 127.0, at (11, 0.0));
     }
     return e;
 }

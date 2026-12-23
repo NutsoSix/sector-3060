@@ -15,13 +15,21 @@ program under a drum kit, from the same pads, sequencer and bus.
 
 ## Download
 
-Get **SECTOR3060-1.7.0-Windows-Setup.exe** from the
+Get **SECTOR3060-1.8.0-Windows-Setup.exe** from the
 [latest release](https://github.com/NutsoSix/sector-3060/releases/latest).
 It installs the VST3 instrument, the standalone app and the manuals. The full
 source is on the same page.
 
 Requirements: Windows 10/11 x64 and the Microsoft Edge WebView2 Runtime, which
 comes with current Windows.
+
+## New in 1.8.0: finer velocity
+
+- **Velocity finer than 127 steps.** When the DAW sends it (MIDI 2.0 keyboards,
+  VST3 hosts with high-resolution velocity, or MIDI CC 88), the pads play it as
+  it is, and the sequencer records and keeps it. Changing a note's velocity by
+  hand sets a plain 1-127 value again. MIDI file export stays 1-127.
+- Ordinary MIDI and existing sessions play as before.
 
 ## New in 1.7.0: FORMANT and the pad controls work
 

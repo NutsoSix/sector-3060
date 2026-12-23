@@ -664,7 +664,14 @@ void MPC3060AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     // ---- MIDI ---------------------------------------------------------------
     for (const auto meta : midi)
     {
+        juce::Optional<notedetail::Expression> unusedExpression;
+        if (noteDetail.read (meta.data, meta.numBytes, unusedExpression))
+            continue;
+
         const auto msg = meta.getMessage();
+        if (msg.isController() && msg.getControllerNumber() == 88)
+            noteDetail.velocityPrefix (msg.getChannel(), msg.getControllerValue());
+        const float noteVelocity = msg.isNoteOn() ? noteDetail.take (msg).velocity : 0.0f;
         const int offset = juce::jlimit (0, juce::jmax (0, numSamples - 1), meta.samplePosition);
         const int note = msg.getNoteNumber() & 127;
 
@@ -679,7 +686,7 @@ void MPC3060AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
             if (lm != nullptr && note >= 36 && note <= 99
                 && lm->seqs[(size_t) juce::jlimit (0, mpc::seq::kMaxSequences - 1, requestedSequence())]
                        .tracks[(size_t) rt].program == mpc::kS9Program)
-                recordHit (seqPpqAt (offset), note - 36, msg.isNoteOn() ? msg.getFloatVelocity() : 0.0f, -1, 0.0f, msg.isNoteOn());
+                recordHit (seqPpqAt (offset), note - 36, noteVelocity, -1, 0.0f, msg.isNoteOn());
         }
         if (! toPads)
             continue;
@@ -704,7 +711,7 @@ void MPC3060AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
             if (programPad < 0)
                 continue;
 
-            float velocity = msg.getFloatVelocity();
+            float velocity = noteVelocity;
             int varType = -1;
             float varValue = 0.0f;
             mapLevels (programPad, velocity, varType, varValue);
