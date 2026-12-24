@@ -2755,6 +2755,7 @@
     bindPage("ctl-swingwin-chip", "swing");
     bindPage("ctl-progwin-chip", "program");
     bindPage("ctl-libwin-chip", "library");
+    bindPage("ctl-anvil-chip", "anvil");
     bindPage("ctl-s9win-chip", "s9");
     bindPage("ctl-refsys-chip", "refsys");
     bindPadSource();

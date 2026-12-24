@@ -15,6 +15,7 @@ juce::Rectangle<int> defaultSize (const juce::String& page)
     if (page == "swing")   return { 0, 0, 760, 560 };
     if (page == "program") return { 0, 0, 980, 640 };
     if (page == "library") return { 0, 0, 1180, 720 };
+    if (page == "anvil")   return { 0, 0, 1120, 660 };
     return { 0, 0, 1240, 760 };
 }
 } // namespace
@@ -24,6 +25,7 @@ juce::String PopWindow::titleFor (const juce::String& page)
     if (page == "swing")   return "SECTOR 3060 - SWING / TIMING CORRECT";
     if (page == "program") return "SECTOR 3060 - PROGRAM";
     if (page == "library") return "SECTOR 3060 - LIBRARY";
+    if (page == "anvil")   return "SECTOR 3060 - ANVIL";
     return "SECTOR 3060 - SEQUENCE / MIDI";
 }
 

@@ -124,6 +124,7 @@ void MPC3060AudioProcessor::prepareToPlay (double sampleRate, int samplesPerBloc
         v.kill (true);
         v.active = false;
     }
+    anvilRack.reset();
 
     jitter.prepare (currentSampleRate);
     drive.prepare (currentSampleRate);
@@ -257,6 +258,7 @@ void MPC3060AudioProcessor::drainEvents()
                 noteQueueCount = 0;
                 for (auto& v : voices)
                     v.kill (true);
+                anvilRack.reset();
                 break;
             default: break;
         }
@@ -266,6 +268,17 @@ void MPC3060AudioProcessor::drainEvents()
 }
 
 //==============================================================================
+/* A hit on a pad with ANVIL on: its strip takes over level, pan and output. */
+static void setUpAnvilStrip (mpc::AnvilStrip& s, const mpc::Voice& v, const mpc::VoiceTrigger& t,
+                             const mpc::AnvilSettings& settings, double sampleRate) noexcept
+{
+    s.chokeGroup = t.chokeGroup;
+    s.output = t.output;
+    s.gainL = v.leftAfterStrip();
+    s.gainR = v.rightAfterStrip();
+    s.hit (settings, t.velocity, v.velocityGain(), t.decayMs, sampleRate);
+}
+
 void MPC3060AudioProcessor::triggerVoice (int slot, float velocity, int varType, float varValue)
 {
     if (slot < 0 || slot >= mpc::kNumSlots)
@@ -281,6 +294,7 @@ void MPC3060AudioProcessor::triggerVoice (int slot, float velocity, int varType,
             if (v.active && v.chokeGroup == ps.chokeGroup && v.slot != slot
                 && v.slot / mpc::kSlotsPerProgram == slot / mpc::kSlotsPerProgram)
                 v.kill (false);
+        anvilRack.choke (ps.chokeGroup, slot, mpc::kSlotsPerProgram, currentSampleRate);
     }
 
     for (auto& v : voices)
@@ -315,8 +329,14 @@ void MPC3060AudioProcessor::triggerVoice (int slot, float velocity, int varType,
     mpc::VoiceTrigger t;
     makeTrigger (slot, pad, velocity, t, varType, varValue);
 
+    if (ps.anvil.on)
+        t.strip = anvilRack.claim (slot, voices);
+
     v.trigger (t, currentSampleRate);
     v.prepareBlock (activeRenderContext);
+
+    if (t.strip >= 0)
+        setUpAnvilStrip (anvilRack[t.strip], v, t, ps.anvil, currentSampleRate);
 
     padActivity[(size_t) slot].fetch_add (1, std::memory_order_relaxed);
     padVelocity[(size_t) slot].store (t.velocity, std::memory_order_relaxed);
@@ -364,6 +384,10 @@ void MPC3060AudioProcessor::makeTrigger (int slot, int pad, float velocity,
     if (varType == mpc::seq::VarDecay)
         decaySource = juce::jlimit (20.0f, 8000.0f, decaySource * juce::jlimit (0.05f, 4.0f, varValue));
 
+    // ANVIL: a harder hit can ring longer (or shorter).
+    if (ps.anvil.on)
+        decaySource = juce::jlimit (20.0f, 8000.0f, decaySource * mpc::anvilVelDecay (ps.anvil, t.velocity));
+
     t.decayMs = juce::jlimit (20.0f, 8000.0f, decaySource);
     t.sustain = juce::jlimit (0.0f, 1.0f, ps.envSustain);
     t.stretchRatio = juce::jlimit (0.25f, 3.0f, p.stretchRatio);
@@ -401,6 +425,15 @@ void MPC3060AudioProcessor::makeTrigger (int slot, int pad, float velocity,
     else if (varType == mpc::seq::VarFilter)
     {
         t.filterHz = juce::jlimit (40.0f, 20000.0f, varValue);
+    }
+
+    if (ps.anvil.on)
+    {
+        const float semis = mpc::anvilVelSemis (ps.anvil, t.velocity);
+        t.pitchSemis += semis;
+        t.padTuning += semis;
+        t.dropSemis = ps.anvil.drop + semis;
+        t.dropMs = ps.anvil.dropMs;
     }
 
     t.output = juce::jlimit (0, mpc::kNumAuxOuts, ps.output);
@@ -516,6 +549,7 @@ void MPC3060AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
         }
         v.prepareBlock (ctx);
     }
+    anvilRack.beginBlock ([this] (int slot) { return padStore.read (slot).anvil; }, currentSampleRate);
 
     // ---- transport ----------------------------------------------------------
     double bpm = 120.0;
@@ -751,6 +785,7 @@ void MPC3060AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
 
             for (auto& v : voices)
                 v.kill (true);
+            anvilRack.reset();
         }
     }
 
@@ -846,6 +881,12 @@ void MPC3060AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
             if (! v.active)
                 continue;
 
+            if (v.strip >= 0)
+            {
+                anvilRack.feed (v.strip, v.renderToStrip());
+                continue;
+            }
+
             if (anyAux && v.output > 0 && aux[(size_t) ((v.output - 1) * 2)] != nullptr)
             {
                 float al = 0.0f, ar = 0.0f;
@@ -858,6 +899,20 @@ void MPC3060AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
                 v.render (ctx, l, r);
             }
         }
+
+        anvilRack.render ([&] (int output, float sl, float sr) noexcept
+        {
+            if (anyAux && output > 0 && aux[(size_t) ((output - 1) * 2)] != nullptr)
+            {
+                aux[(size_t) ((output - 1) * 2)][i] += sl;
+                aux[(size_t) ((output - 1) * 2 + 1)][i] += sr;
+            }
+            else
+            {
+                l += sl;
+                r += sr;
+            }
+        });
 
         outL[i] = l;
         outR[i] = r;
@@ -1474,8 +1529,20 @@ juce::File MPC3060AudioProcessor::renderSlotToWav (int slot, const juce::File& d
     makeTrigger (slot, slot % kNumPads, 1.0f, t);
     t.followLive = false;
 
+    // A pad with ANVIL on is exported through its strip, with the ring after it.
+    const auto anvil = padStore.read (slot).anvil;
+    auto strip = std::make_unique<mpc::AnvilStrip>();
+    if (anvil.on)
+        t.strip = 0;
+
     auto voice = std::make_unique<mpc::Voice>();
     voice->trigger (t, sr);
+    if (anvil.on)
+    {
+        strip->reset();
+        strip->active = true;
+        setUpAnvilStrip (*strip, *voice, t, anvil, sr);
+    }
 
     mpc::JitterSource jitterSource;
     jitterSource.prepare (sr);
@@ -1488,15 +1555,24 @@ juce::File MPC3060AudioProcessor::renderSlotToWav (int slot, const juce::File& d
     left.reserve ((size_t) (sr * 2.0));
     right.reserve ((size_t) (sr * 2.0));
 
-    while (voice->active && (int) left.size() < maxFrames)
+    while ((voice->active || strip->active) && (int) left.size() < maxFrames)
     {
         ctx.jitterFactor = jitterSource.next (p.jitterPct);
         voice->prepareBlock (ctx);
 
-        for (int i = 0; i < kBlock && voice->active; ++i)
+        for (int i = 0; i < kBlock && (voice->active || strip->active); ++i)
         {
             float l = 0.0f, r = 0.0f;
-            voice->render (ctx, l, r);
+            if (strip->active)
+            {
+                strip->fed = voice->active;
+                strip->in = voice->renderToStrip();
+                const float y = strip->tick();
+                l = y * strip->gainL;
+                r = y * strip->gainR;
+            }
+            else
+                voice->render (ctx, l, r);
             left.push_back (l);
             right.push_back (r);
         }
@@ -2499,6 +2575,12 @@ void MPC3060AudioProcessor::writePadState (const mpc::PadSnapshot& s, juce::Valu
     target.setProperty ("nudgeTicks", s.nudgeTicks, nullptr);
     target.setProperty ("ppqMode", s.ppqMode, nullptr);
     target.setProperty ("output", s.output, nullptr);
+    if (! (s.anvil == mpc::AnvilSettings {}))
+    {
+        target.setProperty ("anvilOn", s.anvil.on, nullptr);
+        for (const auto& spec : mpc::anvilSpecs())
+            target.setProperty ("anvil_" + juce::String (spec.id), s.anvil.*(spec.value), nullptr);
+    }
     target.setProperty ("markerCount", s.markerCount, nullptr);
 
     for (int i = 0; i < s.markerCount; ++i)
@@ -2582,6 +2664,12 @@ void MPC3060AudioProcessor::readPadState (const juce::ValueTree& source, mpc::Pa
         s.envSustain = juce::jlimit (0.0f, 1.0f, get ("envSustain", s.envSustain));
     else if (s.sampleRef[0] != 0 || s.fileName[0] != 0)
         s.envSustain = 1.0f;
+
+    // A pad saved before the ANVIL page, or never touched on it, has none of these.
+    s.anvil = {};
+    s.anvil.on = (bool) source.getProperty ("anvilOn", false);
+    for (const auto& spec : mpc::anvilSpecs())
+        mpc::setAnvilValue (s.anvil, spec, (double) source.getProperty ("anvil_" + juce::String (spec.id), spec.def));
 
     s.markerCount = juce::jlimit (0, mpc::kMaxMarkers, (int) get ("markerCount", 0.0f));
 

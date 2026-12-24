@@ -21,6 +21,8 @@ ship.
 pad hit → voice: read at the DAC clock (MPC60 stair-step hold / MPC3000
           interpolated) → stored word (12-bit non-linear / 16-bit)
         → pitch / trim / reverse / punch / ADSR
+        → ANVIL strip, on the pads that have it on: noise / click → filter → steel
+          → folder + drive → transient (dsp/AnvilStrip.h, off by default)
         → bus: drive → 16-bit DAC → NAM (or native) → engine output stage
         → 2-pole LPF → (+ S-9 engine) → REF SYS reference system (v1.6.0, off
           by default) → limiter

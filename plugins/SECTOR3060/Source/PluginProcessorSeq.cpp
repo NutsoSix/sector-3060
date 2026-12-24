@@ -771,6 +771,83 @@ juce::var MPC3060AudioProcessor::importSampleToProgramPad (int program, int prog
     return importSampleToSlot (slot, file);
 }
 
+//==============================================================================
+// The ANVIL page (dsp/AnvilStrip.h)
+//==============================================================================
+
+juce::var MPC3060AudioProcessor::anvilStateJson (int program, int pad) const
+{
+    program = juce::jlimit (0, kNumPrograms - 1, program);
+    pad = juce::jlimit (0, kSlotsPerProgram - 1, pad);
+    const auto s = padStore.read (program * kSlotsPerProgram + pad).anvil;
+
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("ok", true);
+    o->setProperty ("program", program);
+    o->setProperty ("pad", pad);
+    o->setProperty ("on", s.on);
+
+    auto* values = new juce::DynamicObject();
+    juce::Array<juce::var> specs, starts;
+    for (const auto& spec : anvilSpecs())
+    {
+        values->setProperty (spec.id, s.*(spec.value));
+
+        auto* d = new juce::DynamicObject();
+        d->setProperty ("id", spec.id);
+        d->setProperty ("min", spec.min);
+        d->setProperty ("max", spec.max);
+        d->setProperty ("def", spec.def);
+        d->setProperty ("skew", spec.skew);
+        d->setProperty ("unit", spec.unit);
+        if (spec.choices != nullptr)
+            d->setProperty ("choices", spec.choices);
+        specs.add (juce::var (d));
+    }
+    for (const auto& start : anvilStarts())
+        starts.add (start.name);
+
+    o->setProperty ("values", juce::var (values));
+    o->setProperty ("specs", specs);
+    o->setProperty ("starts", starts);
+    return juce::var (o);
+}
+
+/* anvil: the state of one pad. anvilSet: "on", "start" (a starting point) and
+   any values, for "pad" or a list of "pads". */
+juce::var MPC3060AudioProcessor::anvilCommand (const juce::String& cmd, const juce::var& a)
+{
+    const int program = juce::jlimit (0, kNumPrograms - 1, argInt (a, "program", activeProgram.load()));
+    const int pad = juce::jlimit (0, kSlotsPerProgram - 1, argInt (a, "pad", 0));
+
+    if (cmd == "anvilSet")
+    {
+        auto change = [&a] (PadSnapshot& ps)
+        {
+            if (a.hasProperty ("start"))
+                applyAnvilStart (ps.anvil, argInt (a, "start", 0));
+            if (a.hasProperty ("on"))
+                ps.anvil.on = (bool) a.getProperty ("on", false);
+            for (const auto& spec : anvilSpecs())
+                if (a.hasProperty (spec.id))
+                    setAnvilValue (ps.anvil, spec, argDouble (a, spec.id, spec.def));
+        };
+
+        if (const auto* pads = a.getProperty ("pads", {}).getArray())
+        {
+            auto all = padStore.copyAll();
+            for (const auto& p : *pads)
+                if ((int) p >= 0 && (int) p < kSlotsPerProgram)
+                    change (all[(size_t) (program * kSlotsPerProgram + (int) p)]);
+            padStore.publishAll (all);
+        }
+        else
+            padStore.mutate (program * kSlotsPerProgram + pad, change);
+    }
+
+    return anvilStateJson (program, pad);
+}
+
 juce::var MPC3060AudioProcessor::programStateJson (int program) const
 {
     program = juce::jlimit (0, kNumPrograms - 1, program);
@@ -798,6 +875,7 @@ juce::var MPC3060AudioProcessor::programStateJson (int program) const
         pad->setProperty ("output", ps.output);
         pad->setProperty ("tune", ps.padTuning);
         pad->setProperty ("gain", ps.padGainDb);
+        pad->setProperty ("anvil", ps.anvil.on);
         pad->setProperty ("hits", (int) padActivity[(size_t) slot].load (std::memory_order_relaxed));
         pads.add (juce::var (pad));
     }
@@ -1367,6 +1445,9 @@ juce::var MPC3060AudioProcessor::seqCommand (const juce::String& cmd, const juce
         dir.revealToUser();
         return okResult();
     }
+
+    if (cmd == "anvil" || cmd == "anvilSet")
+        return anvilCommand (cmd, a);
 
     if (cmd == "padProps")
     {

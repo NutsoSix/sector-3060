@@ -112,6 +112,8 @@ void pump (int ms)
 }
 } // namespace
 
+#include "AnvilSmoke.h"
+
 int main()
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -784,6 +786,8 @@ int main()
         setP ("ref_on", 0.0f);
         setP ("ref_room", 30.0f);
     }
+
+    anvilSmoke (p, head);
 
     p->releaseResources();
     std::cout << (failures == 0 ? "SECTOR3060 seq smoke passed: " : "SECTOR3060 seq smoke FAILED: ")

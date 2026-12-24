@@ -603,6 +603,17 @@
       }
     },
     {
+      "id": "anvil-chip",
+      "component": "chip",
+      "label": "ANVIL",
+      "cell": {
+        "x": 16.25,
+        "y": 40.75,
+        "w": 5.25,
+        "h": 2.25
+      }
+    },
+    {
       "id": "s9win-chip",
       "component": "chip",
       "label": "S-9 ENGINE",

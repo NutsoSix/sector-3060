@@ -299,6 +299,8 @@ private:
     void restoreSamplesFromState();
 
     void cacheParameters();
+    juce::var anvilStateJson (int program, int pad) const;
+    juce::var anvilCommand (const juce::String& cmd, const juce::var& args);
     void writePadState (const mpc::PadSnapshot& s, juce::ValueTree& target) const;
     void readPadState (const juce::ValueTree& source, mpc::PadSnapshot& s) const;
 
@@ -308,6 +310,7 @@ private:
     mpc::NamMatrix matrixMemory;
 
     std::array<mpc::Voice, mpc::kMaxVoices> voices {};
+    mpc::AnvilRack<mpc::kMaxVoices> anvilRack;      // the ANVIL strips of the pads that have one on
     std::array<std::atomic<bool>, mpc::kNumSlots> missing {};
     std::array<std::atomic<uint32_t>, mpc::kNumSlots> padActivity {};
     std::array<std::atomic<float>, mpc::kNumSlots> padVelocity {};

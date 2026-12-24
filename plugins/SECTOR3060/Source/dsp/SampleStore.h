@@ -2,6 +2,7 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
+#include "AnvilStrip.h"
 #include "Params.h"
 
 #include <array>
@@ -146,6 +147,9 @@ struct PadSnapshot
 
     /* v1.5.0: separate output, 0 = MAIN, 1 … 8 = OUT 2 … 9. */
     int   output = 0;
+
+    /* The ANVIL page: Anvil's sound controls on this pad (AnvilStrip.h). Off = untouched. */
+    AnvilSettings anvil;
 
     float matrixAmountForDest (int dest) const noexcept
     {

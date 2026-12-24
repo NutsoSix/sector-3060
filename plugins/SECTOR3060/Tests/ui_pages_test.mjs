@@ -37,6 +37,35 @@ await chip('seqwin-chip'); check(await until(() => ready('seq')), 'SEQ opens the
 check(windows() === 0, 'in the main window, no new one');
 await shot('seq');
 say('click PROGRAM'); check(await until(() => ready('program')) && windows() === 0, 'the PROGRAM tab');
+say('click ANVIL'); check(await until(() => ready('anvil')) && windows() === 0, 'the ANVIL tab');
+{
+  const t = await pop('anvil');
+  const E = e => js(t, e);
+  const state = `(window.__a = null, window.__juce__.invoke('seq', 'anvil', { pad: 0 }).then(r => window.__a = JSON.stringify(r)))`;
+  const engine = async () => { await E(state + ', 0'); await until(() => E('window.__a'), 3000); return JSON.parse(await E('window.__a')); };
+  check(await until(() => E(`document.querySelectorAll('.knob').length === 15 && document.querySelectorAll('.anvswitch').length === 2`)), '  15 knobs and 2 switches');
+  check((await engine()).on === false, '  a pad starts with ANVIL off');
+  const drag = (id, dy) => E(`(() => { const s = document.querySelector('.knob[data-id="${id}"] svg'), r = s.getBoundingClientRect(), x = r.left + 32, y = r.top + 32;
+    s.setPointerCapture = () => {}; const f = (n, yy) => s.dispatchEvent(new PointerEvent(n, { bubbles: true, cancelable: true, button: 0, pointerId: 1, clientX: x, clientY: yy }));
+    f('pointerdown', y); f('pointermove', y - ${dy} / 2); f('pointermove', y - ${dy}); f('pointerup', y - ${dy}); })()`);
+  await drag('drive', 90); await sleep(400);
+  let a = await engine();
+  check(a.on === true && Math.abs(a.values.drive - 18) < 0.1, '  a dragged knob reaches the pad and switches ANVIL on', a.values);
+  await E(`[...document.querySelectorAll('.anvswitch[data-id=mode] button')].find(b => b.textContent === 'HP').click()`); await sleep(300);
+  a = await engine(); check(a.values.mode === 2 && Math.abs(a.values.drive - 18) < 0.1, '  the filter switch', a.values);
+  await E(`document.querySelector('.knob[data-id=drive] svg').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`); await sleep(300);
+  check((await engine()).values.drive === 0, '  double-click: the default');
+  await E(`document.querySelector('.knob[data-id=cutoff] .kval').click()`);
+  await E(`(() => { const f = document.querySelector('.kedit'); f.value = '2.5k'; f.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); })()`); await sleep(300);
+  check(Math.abs((await engine()).values.cutoff - 2500) < 1, '  a typed value');
+  await E(`[...document.querySelectorAll('.btn')].find(b => b.textContent.startsWith('START FROM')).click()`); await sleep(200);
+  await E(`[...document.querySelectorAll('.menu .item')].find(b => b.textContent === 'KICK').click()`); await sleep(500);
+  a = await engine(); check(a.values.drop === 36 && a.values.dropMs === 35 && a.values.attack === 25, '  START FROM KICK', a.values);
+  check(await until(() => E(`document.querySelector('.knob[data-id=drop] .kval').textContent === '+36 st' && document.querySelectorAll('.pad.anvon').length === 1`)), '  and the page shows it');
+  check(await E(`document.documentElement.scrollWidth <= innerWidth && (() => { const v = document.querySelector('.center .view'); return v.scrollHeight <= v.clientHeight + 1 && v.scrollWidth <= v.clientWidth + 1; })()`), '  everything fits without scrolling',
+    await E(`innerWidth + 'x' + innerHeight + ' content ' + document.querySelector('.center .view').scrollHeight + ' of ' + document.querySelector('.center .view').clientHeight`));
+  await sleep(2700); await shot('anvil');
+}
 say('click LIBRARY'); check(await until(() => ready('library')) && windows() === 0, 'the LIBRARY tab'); await sleep(500); await shot('library');
 say('click SWING'); check(await until(() => ready('swing')) && windows() === 0, 'the SWING tab');
 const before = (await targets()).length;

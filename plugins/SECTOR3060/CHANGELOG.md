@@ -3,6 +3,21 @@
 SECTOR 3060 is MPC 3060 (v1.6.0) and SECTOR-9 (v0.3.1, commit 81f2776) in one
 plugin. The MPC 3060 history below is kept as it was.
 
+## 1.10.0 - 2026-12-23: Anvil's sound controls on the pads
+
+- **New: the ANVIL page.** The sound controls of the Anvil drum synth, on every pad:
+  PITCH (DROP, TIME), BLEND and NOISE, FILTER (LP, BP, HP, NOTCH) with Anvil's steel
+  resonators, DRIVE with its wavefolder, TRANSIENT (ATTACK, SUSTAIN), and VELOCITY TO
+  PITCH, DECAY, CUTOFF, DRIVE and SNAP. They work on samples and on the factory voices.
+- **START FROM** sets a pad up as Anvil's own KICK, SNARE, CLAP, HAT, TOM and so on.
+  COPY, PASTE and TO WHOLE BANK carry a pad's settings to others.
+- With OVERSAMPLE off, the strip gives the same output as Anvil's. 2x and 4x take the
+  harshness out of high drive.
+- The settings are kept with the pad: in the session, in saved and copied programs, and
+  in pads dragged out as WAV.
+- **Off on every pad until you switch it on.** Pads without it, and existing sessions,
+  sound as before.
+
 ## 1.9.0 - 2026-12-23: one window, modes in one click
 
 - **Everything in the main window.** SEQUENCE, SWING, PROGRAM, LIBRARY, S-9 ENGINE,

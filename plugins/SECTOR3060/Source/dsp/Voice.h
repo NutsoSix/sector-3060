@@ -146,6 +146,12 @@ struct VoiceTrigger
     struct WarpPoint { float source = 0.0f; float target = 0.0f; };
     int warpCount = 0;
     WarpPoint warp[kMaxMarkers];
+
+    /* ANVIL (AnvilStrip.h): the strip this hit plays into (-1 = none, the pad as
+       it always was), and the hit's pitch drop. */
+    int   strip = -1;
+    float dropSemis = 0.0f;
+    float dropMs = 20.0f;
 };
 
 class Voice
@@ -157,6 +163,7 @@ public:
     int   chokeGroup = 0;
     int   age = 0;
     int   output = 0;
+    int   strip = -1;        // ANVIL strip, -1 = straight to the output
 
     void trigger (const VoiceTrigger& t, double sampleRate)
     {
@@ -200,6 +207,25 @@ public:
         const float ang = (juce::jlimit (-1.0f, 1.0f, t.pan) + 1.0f) * 0.25f * juce::MathConstants<float>::pi;
         panL = std::cos (ang) * gain * velGain;
         panR = std::sin (ang) * gain * velGain;
+        hitGain = velGain;
+        stripL = std::cos (ang) * gain;
+        stripR = std::sin (ang) * gain;
+
+        // ANVIL: the pitch starts DROP semitones away and lands in its time. A
+        // struck sample or hat also gives by half a semitone, as Anvil's steel does.
+        strip = t.strip;
+        dropOn = strip >= 0;
+        dropPitch = 1.0f;
+        if (dropOn)
+        {
+            dropRatio = std::pow (2.0f, juce::jlimit (-72.0f, 72.0f, t.dropSemis) / 12.0f);
+            dropEnv = 1.0f;
+            dropCoef = std::exp (-6.9f / (juce::jmax (0.0005f, t.dropMs * 0.001f) * sr));
+            impactEnv = (t.sample != nullptr || t.synthType == 2) ? 1.0f : 0.0f;
+            impactCoef = std::exp (-6.9f / (0.018f * sr));
+        }
+        grainDrift = grainDriftYoung = grainDriftOld = 0.0;
+        driftGrain = 0;
 
         // Transient emphasis: the fast envelope outruns the slow body
         // envelope on a hit, so PUNCH lifts the attack instead of applying a
@@ -365,6 +391,7 @@ public:
         {
             const double rate = (sourceRate / ctx.sampleRate) * (double) basePitchRatio * clockRatio;
             clock.step = reverse ? -rate : rate;
+            clockStep = clock.step;
             clock.prepare (ctx.sampleRate, ctx.clockHz, ctx.jitterFactor);
             clock.interpolate = interpolateHold;
             useZoh = ctx.zohRead && std::abs (rate) <= 1.0;
@@ -406,6 +433,22 @@ public:
         if (! active)
             return;
 
+        const float mono = renderMono();
+        outL += mono * panL;
+        outR += mono * panR;
+    }
+
+    /* The same hit for its ANVIL strip: before level and pan, which come after
+       the strip (stripL / stripR), and with its velocity. */
+    float renderToStrip() noexcept { return active ? renderMono() * hitGain : 0.0f; }
+    float velocityGain() const noexcept { return hitGain; }
+    float leftAfterStrip() const noexcept { return stripL; }
+    float rightAfterStrip() const noexcept { return stripR; }
+
+private:
+    /* One sample of the hit after its envelope and punch. */
+    float renderMono() noexcept
+    {
         ++age;
         ++sampleAge;
 
@@ -442,7 +485,7 @@ public:
                     env = 0.0f;
                     stage = Stage::Off;
                     active = false;
-                    return;
+                    return 0.0f;
                 }
                 break;
             case Stage::Release:
@@ -452,7 +495,7 @@ public:
             case Stage::Off:
             default:
                 active = false;
-                return;
+                return 0.0f;
         }
 
         float mono = formant.process (renderSource(), (double) hostRate, [this] (float* out, int n) noexcept
@@ -483,16 +526,17 @@ public:
         const float punchGain = 1.0f + punchAmount * 1.5f * transient;
 
         const float amp = env * punchGain;
-        outL += mono * amp * panL;
-        outR += mono * amp * panR;
+        return mono * amp;
     }
 
-private:
     /* The dry source of the hit (sample, grains or factory drum) with its 2 ms
        trims; ends the voice when the source has run out. */
     float renderSource() noexcept
     {
         float mono = 0.0f;
+
+        if (dropOn)
+            advanceDrop();
 
         if (sample != nullptr && clockReady && granular)
         {
@@ -575,6 +619,24 @@ private:
         }
 
         return mono;
+    }
+
+    /* ANVIL's pitch drop for this sample, on whichever reader plays the hit. */
+    void advanceDrop() noexcept
+    {
+        dropPitch = (1.0f + (dropRatio - 1.0f) * dropEnv) * (1.0f + 0.028f * impactEnv);
+        dropEnv *= dropCoef;
+        impactEnv *= impactCoef;
+
+        if (dropEnv < 1.0e-6f && impactEnv < 1.0e-6f)
+        {
+            dropOn = false;
+            dropPitch = 1.0f;
+        }
+
+        clock.step = clockStep * (double) dropPitch;
+        // The grain reader is placed by output time: it keeps the way gained here.
+        grainDrift += granularInc * ((double) dropPitch - 1.0);
     }
 
     /* Builds a monotonic source->output map from the pad's warp pins. Pins are
@@ -685,7 +747,7 @@ private:
        (k-1)*hop and reads from the warped source position at that output
        fraction, advancing at the pitch-matching rate `inc`. With no pins the
        map is the identity, reproducing the original uniform stretch. */
-    double granularPosition (int grainIndex, double a) const noexcept
+    double granularPosition (int grainIndex, double a, double drift) const noexcept
     {
         const double dir = reverse ? -1.0 : 1.0;
         const double base = reverse ? (double) endIndex : (double) startIndex;
@@ -694,7 +756,7 @@ private:
         const double outputFraction = grainOutputLength > 0.0
                                     ? grainOutput / grainOutputLength : 0.0;
         const double sourceOffset = (double) warpSourceFraction (outputFraction) * trimLength;
-        const double pos = base + dir * (sourceOffset + a * granularInc);
+        const double pos = base + dir * (sourceOffset + a * granularInc + drift);
         return juce::jlimit ((double) startIndex, (double) endIndex, pos);
     }
 
@@ -710,11 +772,18 @@ private:
             return store (useZoh ? readZoh (pos) : readHermite (pos));
         };
 
-        if (grain <= 1)
-            return read (granularPosition (1, a0));
+        if (grain != driftGrain)
+        {
+            driftGrain = grain;
+            grainDriftOld = grainDriftYoung;
+            grainDriftYoung = grainDrift;
+        }
 
-        const float young = read (granularPosition (grain, a0));
-        const float old   = read (granularPosition (grain - 1, a0 + (double) hop));
+        if (grain <= 1)
+            return read (granularPosition (1, a0, grainDrift - grainDriftYoung));
+
+        const float young = read (granularPosition (grain, a0, grainDrift - grainDriftYoung));
+        const float old   = read (granularPosition (grain - 1, a0 + (double) hop, grainDrift - grainDriftOld));
         return young * w + old * (1.0f - w);
     }
 
@@ -768,7 +837,7 @@ private:
     {
         const float sr = juce::jmax (8000.0f, hostRate);
         const float t = synthSourceTime();
-        const float fScale = synthFreqScale;
+        const float fScale = synthFreqScale * dropPitch;
 
         float body = 0.0f;
 
@@ -858,6 +927,23 @@ private:
     float gain = 1.0f;
     float panL = 0.7f;
     float panR = 0.7f;
+
+    // ANVIL: level and pan after the strip, and the pitch drop
+    float hitGain = 1.0f;
+    float stripL = 0.7f;
+    float stripR = 0.7f;
+    bool  dropOn = false;
+    float dropPitch = 1.0f;
+    float dropRatio = 1.0f;
+    float dropEnv = 0.0f;
+    float dropCoef = 0.0f;
+    float impactEnv = 0.0f;
+    float impactCoef = 0.0f;
+    double clockStep = 1.0;
+    double grainDrift = 0.0;
+    double grainDriftYoung = 0.0;
+    double grainDriftOld = 0.0;
+    int   driftGrain = 0;
 
     const SampleData* sample = nullptr;
     bool  clockReady = false;

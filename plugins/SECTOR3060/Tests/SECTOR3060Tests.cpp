@@ -1433,6 +1433,8 @@ mpc::VoiceTrigger longToneTrigger (const mpc::SampleData* sample)
     return t;
 }
 
+#include "AnvilChecks.h"
+
 void testLongSamplePlaysToTrimEnd()
 {
     auto sample = makeLongTone (10.0);
@@ -3060,6 +3062,8 @@ int main()
     testLiveRealFiles();
     testDiskEnvelopeOnPads();
     testDiskImages();
+    testAnvilStrip();
+    testAnvilPitchDrop();
 
     if (failures != 0)
     {

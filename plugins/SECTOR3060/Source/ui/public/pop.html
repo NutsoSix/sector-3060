@@ -424,6 +424,31 @@ input.name { width: 150px; }
 .minipads .mp:hover { border-color: var(--line-2); }
 .minipads .mp.on { border-color: var(--bank); color: var(--bank); box-shadow: 0 0 6px var(--bank); }
 
+/* ---- ANVIL page ---------------------------------------------------------------- */
+
+.side.anvpads { width: 330px; padding: 8px; gap: 8px; }
+.anvpads .pads { grid-template-rows: repeat(4, minmax(60px, 88px)); }
+.pad .anv { position: absolute; top: 4px; right: 5px; font-size: 8px; letter-spacing: .06em; color: var(--amber); display: none; }
+.pad.anvon .anv { display: block; }
+.anvgroups { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.anvgroup { grid-column: span 2; min-width: 0; }
+.anvgroup:nth-child(3), .anvgroup:nth-child(4) { grid-column: span 3; }
+.anvgroup:nth-child(1), .anvgroup:nth-child(2) { grid-column: span 3; }
+.anvgroup:nth-child(6) { grid-column: span 4; }
+.anvrow { display: flex; align-items: flex-start; justify-content: space-around; gap: 6px; }
+.anvgroups.off { opacity: .5; }
+.knob { width: 74px; text-align: center; }
+.knob svg { width: 64px; height: 64px; display: block; margin: 0 auto; cursor: ns-resize; touch-action: none; }
+.ktrack { fill: none; stroke: #23272E; stroke-width: 5; }
+.kring { fill: none; stroke: var(--k); stroke-width: 5; }
+.kcap { fill: #1B1F26; stroke: #3A414B; stroke-width: 1; }
+.kline { fill: none; stroke: #fff; stroke-width: 2.5; stroke-linecap: round; }
+.kval { color: var(--k); font-size: 11px; height: 18px; line-height: 18px; cursor: text; white-space: nowrap; }
+.kedit { width: 66px; height: 18px; text-align: center; font-size: 11px; }
+.kname { color: var(--ink-2); font-size: 10px; letter-spacing: .06em; }
+.anvswitch { text-align: center; padding-top: 22px; }
+.anvswitch .kname { margin-top: 20px; }
+
 </style>
 </head>
 <body>
@@ -1017,8 +1042,8 @@ window.__juce__.invoke = function (name) {
 /* =============================================================================
    MPC 3060 — CLASSIC SEQ pop-out windows (v1.5.0).
 
-   One page, three windows: #seq (SEQUENCE / MIDI), #swing (SWING / TIMING
-   CORRECT), #program (PROGRAM). Everything goes through the native "seq"
+   One page, five windows: #seq (SEQUENCE / MIDI), #swing (SWING / TIMING
+   CORRECT), #program (PROGRAM), #library (LIBRARY), #anvil (ANVIL). Everything goes through the native "seq"
    command (PluginProcessorSeq.cpp). Events travel as arrays:
      [tick, pad, vel, dur, prob, nudge, roll, flam, accent, varType, varValue]
    ============================================================================= */
@@ -1233,7 +1258,7 @@ window.__juce__.invoke = function (name) {
           S.dirty = true;
         }
       }
-      if (PAGE === 'program' || S.view === 'perform' || PAGE === 'seq') {
+      if (PAGE === 'program' || PAGE === 'anvil' || S.view === 'perform' || PAGE === 'seq') {
         const p = await seq('program', { program: S.progView >= 0 ? S.progView : T().program });
         if (p && p.pads) S.prog = p;
       }
@@ -2437,6 +2462,265 @@ window.__juce__.invoke = function (name) {
     });
   }
 
+  // ===========================================================================
+  //  ANVIL page: Anvil's sound controls on the pads (dsp/AnvilStrip.h)
+  // ===========================================================================
+  const ANVIL_GROUPS = [
+    { name: 'PITCH', color: 'var(--pink)', keys: [['drop', 'DROP', 'Where the hit starts, in semitones from the pad\'s pitch. Up for a kick or tom that falls into place'], ['dropMs', 'TIME', 'How long the pitch takes to land']] },
+    { name: 'BODY + NOISE', color: 'var(--violet)', keys: [['blend', 'BLEND', 'From the pad\'s own sound to noise'], ['noise', 'NOISE', 'How much noise BLEND brings in. It needs BLEND above 0']] },
+    { name: 'FILTER + STEEL', color: 'var(--cyan)', keys: [['cutoff', 'CUTOFF', 'The filter, and the pitch the steel rings at'], ['reso', 'RESO', 'Resonance, and how much the steel rings'], ['mode', 'FILTER']] },
+    { name: 'DRIVE + FOLD', color: 'var(--amber)', keys: [['drive', 'DRIVE', 'Saturation. It also brings in the wavefolder'], ['driveMix', 'MIX', 'Clean to driven'], ['oversample', 'OVERSAMPLE', 'OFF is Anvil\'s own sound. 2x and 4x take the harshness out of high drive and use more CPU']] },
+    { name: 'TRANSIENT', color: 'var(--green)', keys: [['attack', 'ATTACK', 'More or less snap'], ['sustain', 'SUSTAIN', 'More or less body']] },
+    { name: 'VELOCITY TO…', color: 'var(--blue)', keys: [['velPitch', 'PITCH', 'Harder hits start and land higher (or lower)'], ['velDecay', 'DECAY', 'Harder hits ring longer (or shorter)'], ['velCutoff', 'CUTOFF', 'Harder hits are brighter (or darker)'], ['velDrive', 'DRIVE', 'Harder hits drive more (or less)'], ['velSnap', 'SNAP', 'Harder hits snap more (or less)']] },
+  ];
+
+  function anvilText(spec, v) {
+    if (spec.unit === 'Hz') return v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 1 : 2) + ' kHz' : Math.round(v) + ' Hz';
+    const digits = spec.unit === '%' ? 0 : v !== 0 && Math.abs(v) < 10 ? 1 : 0;
+    const s = Number(v).toFixed(digits);
+    return (spec.min < 0 && Number(s) > 0 ? '+' : '') + (Number(s) === 0 ? '0' : s) + ' ' + spec.unit;
+  }
+
+  /* A knob: drag up / down (Shift: finer), wheel, double-click for the default,
+     click the number to type one. */
+  function knob(spec, label, color, title, get, set) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 64 64');
+    const path = (cls, d) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('class', cls); if (d) p.setAttribute('d', d); svg.append(p); return p; };
+    const pt = (p, r) => { const a = (-135 + 270 * p) * Math.PI / 180; return (32 + r * Math.sin(a)).toFixed(2) + ' ' + (32 - r * Math.cos(a)).toFixed(2); };
+    const arc = (a, b) => 'M' + pt(a, 27) + ' A27 27 0 ' + (Math.abs(b - a) > 2 / 3 ? 1 : 0) + ' 1 ' + pt(b, 27);
+    path('ktrack', arc(0, 1));
+    const ring = path('kring');
+    const cap = document.createElementNS(NS, 'circle');
+    cap.setAttribute('class', 'kcap'); cap.setAttribute('cx', 32); cap.setAttribute('cy', 32); cap.setAttribute('r', 20);
+    svg.append(cap);
+    const line = path('kline');
+    const val = el('div', { class: 'kval', title: 'Click to type a value' });
+    const node = el('div', { class: 'knob', title: title || '', style: '--k:' + color, 'data-id': spec.id }, svg, val, el('div', { class: 'kname' }, label));
+
+    const range = spec.max - spec.min;
+    const toP = v => Math.pow(clamp((v - spec.min) / range, 0, 1), spec.skew);
+    const toV = p => spec.min + range * Math.pow(clamp(p, 0, 1), 1 / spec.skew);
+    const zero = spec.min < 0 ? toP(0) : 0;
+    let shown = null;
+    const paint = v => {
+      if (v === shown) return;
+      shown = v;
+      const p = toP(v);
+      const a = Math.min(p, zero), b = Math.max(p, zero);
+      ring.setAttribute('d', b - a > 0.002 ? arc(a, b) : '');
+      line.setAttribute('d', 'M' + pt(p, 8) + ' L' + pt(p, 18));
+      val.textContent = anvilText(spec, v);
+    };
+    const put = v => { v = clamp(v, spec.min, spec.max); if (Math.abs(v) < range * 1e-4 && spec.min < 0) v = 0; paint(v); set(v); };
+
+    node.dragging = false;
+    svg.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      svg.setPointerCapture(e.pointerId);
+      node.dragging = true;
+      let y = e.clientY, p = toP(get());
+      const move = ev => { p = clamp(p + (y - ev.clientY) / (ev.shiftKey ? 900 : 180), 0, 1); y = ev.clientY; put(toV(p)); };
+      const up = () => { node.dragging = false; svg.removeEventListener('pointermove', move); svg.removeEventListener('pointerup', up); svg.removeEventListener('pointercancel', up); };
+      svg.addEventListener('pointermove', move);
+      svg.addEventListener('pointerup', up);
+      svg.addEventListener('pointercancel', up);
+    });
+    svg.addEventListener('dblclick', () => put(spec.def));
+    svg.addEventListener('wheel', e => { e.preventDefault(); put(toV(toP(get()) + (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 0.004 : 0.02))); }, { passive: false });
+    val.addEventListener('click', () => {
+      const f = el('input', { class: 'field kedit', type: 'text' });
+      f.value = String(Math.round(get() * 100) / 100);
+      let done = false;
+      const close = keep => {
+        if (done) return;
+        done = true;
+        const typed = f.value.trim().toLowerCase().replace(',', '.');
+        const v = parseFloat(typed) * (spec.unit === 'Hz' && /\d\s*k/.test(typed) ? 1000 : 1);
+        f.replaceWith(val);
+        if (keep && !isNaN(v)) put(v);
+      };
+      f.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') close(true); if (e.key === 'Escape') close(false); });
+      f.addEventListener('blur', () => close(true));
+      val.replaceWith(f);
+      f.focus();
+      f.select();
+    });
+    node.refresh = () => { if (!node.dragging) paint(get()); };
+    return node;
+  }
+
+  function buildAnvilPage(root) {
+    const A = { pad: 0, bank: 0, st: null, clip: null, controls: [] };
+    const program = () => T().program || 0;
+    const bankPads = () => Array.from({ length: 16 }, (_, i) => A.bank * 16 + i);
+
+    // Changes go out one request at a time, the newest values of each knob together.
+    let waiting = null, sending = false, edits = 0;
+    async function flush() {
+      if (sending) return;
+      sending = true;
+      while (waiting) {
+        const w = waiting;
+        waiting = null;
+        await seq('anvilSet', w);
+      }
+      sending = false;
+    }
+    function send(values) {
+      edits++;
+      const same = waiting && waiting.pad === A.pad && waiting.program === program();
+      waiting = Object.assign(same ? waiting : { program: program(), pad: A.pad }, values);
+      return flush();
+    }
+    function change(id, v) {
+      if (!A.st) return;
+      A.st.values[id] = v;
+      const first = !A.st.on;      // turning a knob on a pad that is off switches it on
+      A.st.on = true;
+      send(first ? { on: true, [id]: v } : { [id]: v });
+      paint();
+    }
+    async function command(args) {
+      while (waiting || sending) await new Promise(r => setTimeout(r, 10));
+      edits++;
+      const st = await seq('anvilSet', Object.assign({ program: program(), pad: A.pad }, args));
+      if (st && st.values) { A.st = st; paint(); }
+      return poll();
+    }
+    let loading = false;
+    async function load() {
+      if (loading || waiting || sending) return;
+      loading = true;
+      const at = edits;
+      const pad = A.pad;
+      const st = await seq('anvil', { program: program(), pad });
+      loading = false;
+      // An answer from before a change (or for another pad) is thrown away.
+      if (st && st.values && at === edits && pad === A.pad) { A.st = st; paint(); }
+    }
+    function select(pp) {
+      if (pp === A.pad) return;
+      A.pad = pp;
+      edits++;
+      load();
+      poll();
+    }
+
+    // ---- pads -------------------------------------------------------------------
+    const banks = segmented([0, 1, 2, 3].map(b => ({ v: b, name: 'BANK ' + BANKS[b] })), () => A.bank,
+      b => { A.bank = b; document.body.dataset.bank = String(b); select(b * 16 + A.pad % 16); poll(); });
+    const grid = el('div', { class: 'pads' });
+    const padNodes = Array.from({ length: 16 }, (_, i) => {
+      const p = el('div', { class: 'pad', style: `grid-row:${4 - Math.floor(i / 4)};grid-column:${i % 4 + 1}` },
+        el('span', { class: 'pn' }), el('span', { class: 'pnm' }), el('span', { class: 'anv' }, 'ANVIL'));
+      p.addEventListener('mousedown', e => {
+        if (e.button !== 0) return;
+        const pp = A.bank * 16 + i;
+        select(pp);
+        playPad(p, pp, e);
+      });
+      grid.append(p);
+      return p;
+    });
+
+    // ---- top bar ------------------------------------------------------------------
+    const title = el('div', { class: 'lcd', style: 'min-width:260px' });
+    const onB = btn('ANVIL ON', () => command({ on: !(A.st && A.st.on) }), 'big', 'These controls on this pad. Off: the pad plays as it always did, and the settings are kept');
+    const startB = btn('START FROM ▾', () => { if (A.st) popMenu(startB, A.st.starts.map((n, i) => ({ v: i, name: n })), i => command({ start: i }).then(() => toast(A.st.starts[i] + ' ON ' + padLabel(A.pad)))); },
+      'big', 'Anvil\'s own settings for each kind of drum, as a place to start');
+    const copyB = btn('COPY', () => { if (A.st) { A.clip = Object.assign({ on: A.st.on }, A.st.values); toast('COPIED ' + padLabel(A.pad)); paint(); } }, 'small', 'Copy this pad\'s ANVIL settings');
+    const pasteB = btn('PASTE', () => { if (A.clip) command(A.clip).then(() => toast('PASTED ON ' + padLabel(A.pad))); }, 'small', 'Paste them on this pad');
+    const bankB = btn('TO WHOLE BANK', () => {
+      if (!A.st || !confirm('Give all 16 pads of bank ' + BANKS[A.bank] + ' the ANVIL settings of ' + padLabel(A.pad) + '?')) return;
+      command(Object.assign({ pads: bankPads(), on: A.st.on }, A.st.values)).then(() => toast('BANK ' + BANKS[A.bank] + ' = ' + padLabel(A.pad)));
+    }, 'small', 'This pad\'s settings on every pad of the bank');
+
+    // ---- the controls ---------------------------------------------------------------
+    const groups = el('div', { class: 'anvgroups' });
+    function buildControls() {
+      const spec = id => A.st.specs.find(s => s.id === id);
+      ANVIL_GROUPS.forEach(g => {
+        const row = el('div', { class: 'anvrow' });
+        g.keys.forEach(([id, label, tip]) => {
+          const s = spec(id);
+          if (!s) return;
+          const get = () => A.st.values[id];
+          let c;
+          if (s.choices) {
+            const names = s.choices.split('|');
+            const seg = segmented(names.map((n, i) => ({ v: i, name: n })), get, v => change(id, v), 'cyan');
+            c = el('div', { class: 'anvswitch', title: tip || '', 'data-id': id }, seg, el('div', { class: 'kname' }, label));
+            c.refresh = seg.refresh;
+          } else {
+            c = knob(s, label, g.color, tip, get, v => change(id, v));
+          }
+          A.controls.push(c);
+          row.append(c);
+        });
+        groups.append(el('div', { class: 'panel anvgroup' }, el('h3', {}, g.name), row));
+      });
+    }
+
+    function paint() {
+      if (!A.st) return;
+      if (!A.controls.length) buildControls();
+      A.controls.forEach(c => c.refresh());
+      const pd = (S.prog && S.prog.pads[A.pad]) || {};
+      title.innerHTML = '';
+      title.append(padLabel(A.pad) + ' ', el('small', {}, (pd.name || '') + (pd.loaded ? '' : pd.missing ? ' · MISSING' : ' · FACTORY VOICE')));
+      onB.classList.toggle('on', A.st.on);
+      onB.textContent = A.st.on ? 'ANVIL ON' : 'ANVIL OFF';
+      groups.classList.toggle('off', !A.st.on);
+      pasteB.disabled = !A.clip;
+    }
+
+    root.append(
+      el('div', { class: 'bar' }, el('span', { class: 'tag' }, 'ANVIL'), title, onB, startB,
+        el('div', { class: 'spacer' }), copyB, pasteB, bankB),
+      el('div', { class: 'main' },
+        el('div', { class: 'side anvpads' },
+          el('div', { class: 'row' }, banks), grid,
+          el('div', { class: 'hint' }, 'Click a pad to play and shape it: high on the pad is loud, low is soft. TUNE, LEVEL, MUTE GROUP and OUTPUT are on the PROGRAM page, DECAY is the pad\'s own (ENV).')),
+        el('div', { class: 'center' }, el('div', { class: 'view show' }, groups,
+          el('div', { class: 'hint' }, 'Drag a knob up or down (Shift: finer), scroll on it, double-click for its default, click the number to type. Turning a knob switches ANVIL on for the pad.')))));
+
+    /* The pad picked on the main panel, on opening and every time the page is shown. */
+    async function follow() {
+      const snap = await invoke('getSnapshot');
+      if (!snap || snap.selectedPad == null) return load();
+      A.bank = clamp(snap.bank || 0, 0, 3);
+      document.body.dataset.bank = String(A.bank);
+      A.pad = A.bank * 16 + clamp(snap.selectedPad, 0, 15);
+      edits++;
+      return load();
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) follow(); });
+    follow();
+
+    const flash = [];
+    let tick = 0;
+    onRefresh(() => {
+      document.body.dataset.bank = String(A.bank);
+      banks.refresh();
+      if (S.prog) padNodes.forEach((n, i) => {
+        const pp = A.bank * 16 + i, pd = S.prog.pads[pp];
+        n.querySelector('.pn').textContent = padLabel(pp);
+        n.querySelector('.pnm').textContent = pd.name;
+        n.classList.toggle('loaded', pd.loaded);
+        n.classList.toggle('missing', pd.missing);
+        n.classList.toggle('sel', pp === A.pad);
+        n.classList.toggle('anvon', !!pd.anvil);
+        if (flash[pp] != null && pd.hits !== flash[pp]) { n.classList.add('flash'); setTimeout(() => n.classList.remove('flash'), 120); }
+        flash[pp] = pd.hits;
+      });
+      paint();
+      if (tick++ % 5 === 0) load();     // a program change or an undo elsewhere
+    });
+  }
+
   // ---- boot ---------------------------------------------------------------------------
   // ==================================================================================
   // LIBRARY (v1.6.0): sources, search, disks (SECTOR-9), samples, history
@@ -2858,7 +3142,7 @@ window.__juce__.invoke = function (name) {
   }
 
   async function boot() {
-    document.title = { seq: 'SEQUENCE / MIDI', swing: 'SWING / TIMING CORRECT', program: 'PROGRAM', library: 'LIBRARY' }[PAGE] || 'SECTOR 3060';
+    document.title = { seq: 'SEQUENCE / MIDI', swing: 'SWING / TIMING CORRECT', program: 'PROGRAM', library: 'LIBRARY', anvil: 'ANVIL' }[PAGE] || 'SECTOR 3060';
     // Wait for the native bridge, then for the first full state.
     for (let i = 0; i < 100 && !(S.cur); i++) {
       await poll(true);
@@ -2872,6 +3156,7 @@ window.__juce__.invoke = function (name) {
     if (PAGE === 'swing') buildSwingPage(root);
     else if (PAGE === 'program') buildProgramPage(root);
     else if (PAGE === 'library') buildLibraryPage(root);
+    else if (PAGE === 'anvil') buildAnvilPage(root);
     else buildSeqPage(root);
     await poll(true);
     setInterval(() => poll(), 70);

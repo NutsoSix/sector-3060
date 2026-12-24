@@ -15,13 +15,28 @@ program under a drum kit, from the same pads, sequencer and bus.
 
 ## Download
 
-Get **SECTOR3060-1.9.0-Windows-Setup.exe** from the
+Get **SECTOR3060-1.10.0-Windows-Setup.exe** from the
 [latest release](https://github.com/NutsoSix/sector-3060/releases/latest).
 It installs the VST3 instrument, the standalone app and the manuals. The full
 source is on the same page.
 
 Requirements: Windows 10/11 x64 and the Microsoft Edge WebView2 Runtime, which
 comes with current Windows.
+
+## New in 1.10.0: Anvil's sound controls on the pads
+
+- **New: the ANVIL page.** The sound controls of the Anvil drum synth, on every pad:
+  PITCH (DROP, TIME), BLEND and NOISE, FILTER (LP, BP, HP, NOTCH) with Anvil's steel
+  resonators, DRIVE with its wavefolder, TRANSIENT (ATTACK, SUSTAIN), and VELOCITY TO
+  PITCH, DECAY, CUTOFF, DRIVE and SNAP. They work on samples and on the factory voices.
+- **START FROM** sets a pad up as Anvil's own KICK, SNARE, CLAP, HAT, TOM and so on.
+  COPY, PASTE and TO WHOLE BANK carry a pad's settings to others.
+- With OVERSAMPLE off, the strip gives the same output as Anvil's. 2x and 4x take the
+  harshness out of high drive.
+- The settings are kept with the pad: in the session, in saved and copied programs, and
+  in pads dragged out as WAV.
+- **Off on every pad until you switch it on.** Pads without it, and existing sessions,
+  sound as before.
 
 ## New in 1.9.0: one window, modes in one click
 
