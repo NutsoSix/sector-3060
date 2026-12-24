@@ -130,7 +130,6 @@ void MPC3060AudioProcessor::saveS9State (juce::ValueTree& tree)
     tree.setProperty ("s9GainDb", s9GainDb.load(), nullptr);
     tree.setProperty ("s9Through", s9ThroughBus.load(), nullptr);
     tree.setProperty ("padSource", getPadSource(), nullptr);
-    tree.setProperty ("mainFace", mainFace.load(), nullptr);
     if (s9 != nullptr)
     {
         juce::MemoryBlock mb;
@@ -144,7 +143,6 @@ void MPC3060AudioProcessor::loadS9State (const juce::ValueTree& tree)
     s9Route.store (juce::jlimit (0, kS9RouteOnly, (int) tree.getProperty ("s9Route", 2)));
     s9GainDb.store (juce::jlimit (-60.0f, 12.0f, (float) (double) tree.getProperty ("s9GainDb", 0.0)));
     s9ThroughBus.store ((bool) tree.getProperty ("s9Through", false));
-    mainFace.store ((int) tree.getProperty ("mainFace", 0) != 0 ? 1 : 0);
     const auto text = tree.getProperty ("s9State", {}).toString();
     if (s9 != nullptr && text.isNotEmpty())
     {

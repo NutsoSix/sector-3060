@@ -15,13 +15,24 @@ program under a drum kit, from the same pads, sequencer and bus.
 
 ## Download
 
-Get **SECTOR3060-1.11.0-Windows-Setup.exe** from the
+Get **SECTOR3060-1.12.0-Windows-Setup.exe** from the
 [latest release](https://github.com/NutsoSix/sector-3060/releases/latest).
 It installs the VST3 instrument, the standalone app and the manuals. The full
 source is on the same page.
 
 Requirements: Windows 10/11 x64 and the Microsoft Edge WebView2 Runtime, which
 comes with current Windows.
+
+## New in 1.12.0: MPC and S-9 on one page
+
+- **The MPC / S-9 switch is gone: everything is on the main page at once.** Both waves, all 22
+  knobs (smaller, with their values under them), the sample pool and the disk list, the S-9's DACs
+  and pages, NAM, the NAM matrix and the pads.
+- **New: S-9 → NAM on the main page.** The S-9 through the MPC's drive, DAC, NAM and filter. On in
+  new instances; saved projects keep the setting they had.
+- Pads play what PAD SOURCE says and show both sounds when a pad has two. Right-click clears the
+  sound that plays, and asks when there are two.
+- NAM MATRIX and GROOVE open over both waves, larger than before.
 
 ## New in 1.11.0: MPC and S-9 on one main page
 

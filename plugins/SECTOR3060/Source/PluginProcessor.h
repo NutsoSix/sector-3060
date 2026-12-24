@@ -141,12 +141,10 @@ public:
     Sector9Processor& s9Engine() { return *s9; }
     std::atomic<int>   s9Route { 2 };
     std::atomic<float> s9GainDb { 0.0f };
-    std::atomic<bool>  s9ThroughBus { false };
+    std::atomic<bool>  s9ThroughBus { true };    // new instances: the S-9 through the MPC's DAC, drive and NAM. Projects keep theirs.
     juce::var s9Load (const juce::var& args);
 
-    /* The main page's MPC / S-9 switch: 0 = its knobs, wave and left panel are
-       the MPC's, 1 = the S-9's. Only what the page shows; MIDI follows PAD SOURCE. */
-    std::atomic<int>   mainFace { 0 };
+    /* The main page's S-9 controls (PluginProcessorS9Face.cpp). */
     std::atomic<int>   faceHit { 0 };    // a click on the S-9 side for the recorder: note << 8 | velocity 1-127
     juce::File         s9DropFolder;     // for tests: where dropped files are kept (empty = Documents/SECTOR-9/Dropped)
     juce::var s9FaceCommand (const juce::String& cmd, const juce::var& args);

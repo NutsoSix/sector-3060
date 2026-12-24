@@ -1,5 +1,5 @@
-/* SECTOR 3060: the S-9 side of the main page (its MPC / S-9 switch).
-   The page is drawn by the web view (Source/ui/app.js, "S-9 FACE"); these are the
+/* SECTOR 3060: the S-9 controls of the main page.
+   The page is drawn by the web view (Source/ui/app.js, "S-9 ON THE MAIN PAGE"); these are the
    commands behind it. All of them run on the message thread and work on the same
    engine, parameters and undo steps as the S-9 ENGINE pages, so both always agree. */
 
@@ -55,7 +55,7 @@ juce::String paramIdOf (const juce::String& name, int pad)
 
 void MPC3060AudioProcessor::addS9FaceSnapshot (juce::DynamicObject& root)
 {
-    root.setProperty ("face", mainFace.load (std::memory_order_relaxed));
+    root.setProperty ("s9Nam", s9ThroughBus.load (std::memory_order_relaxed));
     if (s9 == nullptr)
         return;
     juce::Array<juce::var> hits, missing;
@@ -78,9 +78,10 @@ juce::var MPC3060AudioProcessor::s9FaceCommand (const juce::String& cmd, const j
     // An open S-9 ENGINE page shows the change too.
     auto changed = [&engine] { if (engine.onLibraryChanged) engine.onLibraryChanged(); };
 
-    if (cmd == "s9Face")
+    // The S-9 through the MPC's DAC, drive, NAM and filter, or past them.
+    if (cmd == "s9Nam")
     {
-        mainFace.store ((bool) a.getProperty ("on", false) ? 1 : 0, std::memory_order_relaxed);
+        s9ThroughBus.store ((bool) a.getProperty ("on", false), std::memory_order_relaxed);
         return answer (true);
     }
 

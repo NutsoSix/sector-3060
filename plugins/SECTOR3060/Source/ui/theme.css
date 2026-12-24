@@ -250,17 +250,6 @@
   text-shadow: 0 0 .25rem rgba(255, 61, 184, .55);
 }
 
-/* ---- neon signal-flow graphic on the centre screen ------------------------- */
-
-#ctl-flow {
-  border-radius: 3px;
-  background:
-    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 25' preserveAspectRatio='none'><defs><filter id='g' x='-20%25' y='-50%25' width='140%25' height='200%25'><feGaussianBlur stdDeviation='1.1'/></filter></defs><g fill='none' stroke-width='.9'><g stroke='%232BE4FF'><path d='M6 3 C70 3 120 12.5 196 12.5'/><path d='M6 8 C70 8 120 12.5 196 12.5'/><path d='M6 12.5 L196 12.5'/><path d='M6 17 C70 17 120 12.5 196 12.5'/><path d='M6 22 C70 22 120 12.5 196 12.5'/></g><g stroke='%23FF3DB8'><path d='M394 3 C330 3 280 12.5 204 12.5'/><path d='M394 8 C330 8 280 12.5 204 12.5'/><path d='M394 12.5 L204 12.5'/><path d='M394 17 C330 17 280 12.5 204 12.5'/><path d='M394 22 C330 22 280 12.5 204 12.5'/></g><g filter='url(%23g)' stroke-width='2.2' opacity='.55'><path stroke='%232BE4FF' d='M6 12.5 L196 12.5'/><path stroke='%23FF3DB8' d='M394 12.5 L204 12.5'/></g></g><circle cx='200' cy='12.5' r='3' fill='%23FFFFFF'/><circle cx='200' cy='12.5' r='6' fill='%23FFFFFF' opacity='.18'/></svg>") center / 100% 100% no-repeat,
-    linear-gradient(180deg, #06080C, #090B10);
-  border: 1px solid #1C2028;
-  box-shadow: inset 0 0 .6rem rgba(0, 0, 0, .9);
-}
-
 /* ---- knobs: black dials, neon value rings ---------------------------------- */
 
 .apc-knob {
@@ -850,35 +839,37 @@
 .mode-menu-item.is-on { background: rgba(255, 178, 62, .16); color: var(--accent); }
 .mode-menu-item.is-on::after { content: "●"; float: right; }
 
-/* ---- the MPC / S-9 switch and the S-9 side of the main page ----------------- */
+/* ---- MPC and S-9 on one page ------------------------------------------------ */
 
-.apc-plate[data-face="s9"] .mpc-only,
-.apc-plate:not([data-face="s9"]) .s9-only {
-  visibility: hidden !important;
-  pointer-events: none !important;
-}
+/* small knobs: 22 in the row, the value under each name */
+.apc-knob:not(#ctl-matrix_amount) { display: block; padding: 0; }
+.apc-knob:not(#ctl-matrix_amount) .apc-knob-dial { position: absolute; left: .1875rem; top: 0; width: 3rem; height: 3rem; }
+.apc-knob:not(#ctl-matrix_amount) .apc-ctl-label { position: absolute; left: -.25rem; right: -.25rem; top: 3.1875rem; text-align: center; font-size: .4375rem; letter-spacing: .04em; }
+.apc-knob:not(#ctl-matrix_amount) .apc-knob-value { top: 3.9375rem; opacity: 1; padding: 0; background: none; font-size: .4375rem; letter-spacing: 0; text-shadow: none; color: #DDE3E8; }
+#ctl-matrix_amount .apc-knob-value { opacity: 1; padding: .0625rem .25rem; border-radius: 2px; background: rgba(10, 11, 14, .82); font-size: .5rem; }
+#s9-knob-half { pointer-events: none; border: 0; border-left: 1px solid #2B313A; background: linear-gradient(90deg, rgba(43, 228, 255, .07), transparent 60%); }
 
-#ctl-lcd-pad { top: 7.375rem !important; height: 3.125rem !important; }
+#ctl-wave-hint { overflow: hidden; }
+#ctl-seq-chip.apc-chip { font-size: .4375rem; letter-spacing: .02em; }
+#ctl-conv-hint, #ctl-conv-mode { font-size: .4375rem; letter-spacing: .02em; }
+.wave-tall #cv-waveform { height: 10.875rem !important; }
+.wave-tall #s9-title, .wave-tall #s9-status, .wave-tall #s9-waveform, .wave-tall #s9-play, .wave-tall #s9-loop,
+.wave-tall #s9-load, .wave-tall #s9-chop, .wave-tall #s9-clear, .wave-tall #s9-undo { visibility: hidden; pointer-events: none; }
 
-#ctl-face-mpc, #ctl-face-s9 { font-size: .6875rem; letter-spacing: .16em; }
-#ctl-face-mpc.is-on {
-  color: #241500;
-  background: linear-gradient(180deg, #FFD998, var(--accent));
-  border-color: #FFE7BD;
-  box-shadow: 0 0 .5rem rgba(255, 178, 62, .6), inset 0 1px 0 rgba(255, 255, 255, .6);
-}
+#sec-pool .apc-chip, #sec-matrix .apc-chip { font-size: .4375rem; }
+.apc-pad-other { font-size: .34rem; font-weight: 600; letter-spacing: .04em; color: #5FD8FF; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: .45rem; }
+.apc-pad.is-s9 .apc-pad-other { color: #FFD08A; }
 
-.s9-only.apc-chip { font-size: .5rem; letter-spacing: .06em; white-space: nowrap; overflow: hidden; }
+
+.s9-only.apc-chip { font-size: .4375rem; letter-spacing: .04em; white-space: nowrap; overflow: hidden; }
 .s9-only.apc-chip:disabled { opacity: .4; cursor: default; }
-.s9-knob .apc-knob-value { opacity: 1; font-size: .5rem; padding: 0 .2rem; border-radius: 2px; background: rgba(10, 11, 14, .82); }
-.s9-knob .apc-ctl-label { font-size: .5rem; letter-spacing: .06em; }
 .s9-knob.is-learning .apc-ctl-label { color: var(--accent-2); }
-#s9-title { justify-content: flex-start; align-items: center; font-size: .8125rem; font-weight: 700; }
-#s9-status { justify-content: flex-start; align-items: center; font-size: .5625rem; }
+#s9-title { justify-content: flex-start; align-items: center; font-size: .4375rem; font-weight: 700; }
+#s9-status { justify-content: flex-start; align-items: center; font-size: .4375rem; }
 #s9-title.is-error, #s9-status.is-error { color: #FF8A95; text-shadow: none; }
 #s9-waveform canvas { width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
 #s9-hint { font-size: .4375rem; line-height: 1.5; white-space: normal; text-align: left; color: var(--silver-ink); opacity: 1; }
-#s9-pages-title { font-size: .5rem; font-weight: 700; letter-spacing: .16em; color: var(--silver-ink); opacity: 1; }
+#s9-pages-title { font-size: .4375rem; line-height: 1.5; white-space: normal; font-weight: 700; letter-spacing: .08em; color: var(--silver-ink); opacity: 1; }
 #ctl-padsrc-title { color: var(--silver-ink); opacity: 1; }
 
 .s9-find {
@@ -935,7 +926,7 @@
 .s9-machines { display: grid !important; grid-template-columns: 1fr 1fr; gap: .25rem; align-content: start; }
 .s9-machine {
   display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
-  height: 2rem; padding: 0 .5rem; overflow: hidden; white-space: nowrap; letter-spacing: .04em;
+  height: 1.75rem; padding: 0 .3125rem; overflow: hidden; white-space: nowrap; letter-spacing: .02em; line-height: 1.25;
 }
-.s9-machine b { font-size: .5625rem; }
-.s9-machine span { font-size: .4375rem; opacity: .8; font-weight: 600; }
+.s9-machine b { font-size: .4375rem; }
+.s9-machine span { font-size: .34rem; opacity: .8; font-weight: 600; }

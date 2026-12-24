@@ -615,10 +615,17 @@ int main()
             if (w != nullptr) w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
         }
 
-        check ((int) f->getSnapshot()["face"] == 0, "the main page starts on the MPC side");
-        const int sourceBefore = f->getPadSource();
-        cmd ("s9Face", { { "on", true } });
-        check ((int) f->getSnapshot()["face"] == 1 && f->getPadSource() == sourceBefore, "the switch shows the S-9 side and leaves PAD SOURCE alone");
+        // S-9 -> NAM: on in a new instance, a project keeps its own setting (off in every older one).
+        check ((bool) f->getSnapshot()["s9Nam"] && f->s9ThroughBus.load(), "a new instance plays the S-9 through the NAM");
+        cmd ("s9Nam", { { "on", false } });
+        check (! (bool) f->getSnapshot()["s9Nam"] && ! f->s9ThroughBus.load(), "S-9 -> NAM switches off");
+        {
+            juce::MemoryBlock saved;
+            f->getStateInformation (saved);
+            std::unique_ptr<juce::AudioProcessor> again (createPluginFilter());
+            again->setStateInformation (saved.getData(), (int) saved.getSize());
+            check (! dynamic_cast<MPC3060AudioProcessor*> (again.get())->s9ThroughBus.load(), "  and a project remembers it");
+        }
 
         auto s = cmd ("s9State", { { "pad", 2 } });
         check ((bool) s["ok"] && (bool) s["empty"] && (int) s["loopStart"] == -1, "an empty S-9 pad says so");
@@ -754,7 +761,7 @@ int main()
         std::unique_ptr<juce::AudioProcessor> baseG (createPluginFilter());
         auto* g = dynamic_cast<MPC3060AudioProcessor*> (baseG.get());
         g->setStateInformation (blobF.getData(), (int) blobF.getSize());
-        check ((int) g->getSnapshot()["face"] == 1, "the switch is saved with the project");
+        check (! (bool) g->getSnapshot()["s9Nam"], "S-9 -> NAM is saved with the project");
         baseG.reset();
         baseF.reset();
         tmp.deleteRecursively();

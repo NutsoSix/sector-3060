@@ -1,6 +1,6 @@
 # SECTOR 3060 — User Manual
 
-Version 1.11.0 (MPC 3060 1.6.0 + SECTOR-9 0.3.1) · Windows VST3 + Standalone · Built with Audio Plugin
+Version 1.12.0 (MPC 3060 1.6.0 + SECTOR-9 0.3.1) · Windows VST3 + Standalone · Built with Audio Plugin
 Coder (APC)
 
 SECTOR 3060 is a vintage-style drum sampler: 16 pads × 4 banks, a switchable
@@ -87,23 +87,29 @@ accents and a green NAM Matrix LCD.
 | **Sample Pool** | Per-bank load count, LOAD and CLEAR |
 | **REF SYS** | The master's reference system window (Room, Stage, Wall Bass, Mix; see section 13) |
 
-### The MPC / S-9 switch (v1.11.0)
+### One page for the MPC, the S-9 and NAM (v1.12.0)
 
-The two buttons under the name choose whose controls the main page shows. The
-16 pads, PAD SOURCE, the page buttons and the meter stay where they are.
-The switch changes only the page: MIDI goes on following PAD SOURCE and ROUTE.
+Every control of both engines is on the main page. The selected pad is the same
+for both: the MPC's controls work on its MPC sound, the S-9's on its S-9 sound.
 
-| On S-9 | What it does |
+| Where | What |
 | --- | --- |
-| Wave | The selected S-9 pad with its loop. Drag across it to set a loop; drag an edge to move it. **LOOP** picks off, forward, alternate or until release. **PLAY**, **LOAD WAV**, **CHOP**, **CLEAR**, **UNDO** (also Ctrl+Z). |
-| Knobs | TUNE, LEVEL, PAN, ATTACK, DECAY, SUSTAIN, RELEASE, CUTOFF and RESO of the selected S-9 pad; S-9 DRIVE and S-9 OUT for the whole engine. Drag, wheel, Shift = fine, double-click = default, right-click = MIDI learn. |
-| Disk list | **MOUNT DISK** opens sampler disk images, CDs and Ableton files. Click a disk to open it. Click a sample to listen; double-click it, press **→ PAD** or drag it onto a pad to load it. A program goes on the keys. Type in **FIND** to search the disk. **LOAD FOLDER** fills the 16 pads. |
-| Right panel | The vintage DAC, the pad's output and choke group, the pad the keys play, and buttons for CHOP, LAYERS, STRETCH, MOD, PRINT and the other S-9 pages. |
-| Pads | Click = play and select the S-9 pad, whatever PAD SOURCE says. Right-click = clear it (UNDO brings it back). Drop a sound file on a pad to load it: a copy is kept in `Documents\SECTOR-9\Dropped`, so the session finds it again. With a program on the keys, the pads play its notes (C1 up, by bank); choose S-9 P+K to have the pads and the program together. |
+| Screen, top | The MPC wave: TRIM, WARP, ENV, DEL, LOAD MPC. |
+| Screen, bottom | The S-9 wave. Drag across it to set the loop, drag an edge to move it. ▶ S-9 PAD, LOOP type, LOAD S-9, CHOP, CLEAR S-9, UNDO (Ctrl+Z). |
+| Knobs, left | The MPC's eleven knobs. |
+| Knobs, right | The S-9 pad's TUNE to RESO, and the S-9's DRIVE and OUT. Right-click = MIDI learn. |
+| Left panel | LOAD MPC and CLEAR ALL (MPC pads); MOUNT DISK, FOLDER, → PAD and the disk list (S-9). Click = listen, double-click or drag onto a pad = load. Below: the S-9 pages and the other pages. |
+| Right panel | LOAD .NAM and BYPASS, S-9 → NAM, REF SYS, the S-9's DACs, pad output, choke and keys pad, PAD SOURCE, the NAM MATRIX target and amount, the MPC engine. |
 
-Clicks on the S-9 side are recorded when the record track's PROGRAM is S-9 ENGINE.
-To load a new sound onto a pad without losing the old one, use another pad:
-loading replaces the pad's sound, and UNDO brings it back.
+- A pad click plays what **PAD SOURCE** says. A second, smaller name on a pad is
+  the sound it holds in the other engine.
+- Right-click clears the sound the pad plays. With MPC + S-9 or S-9 KEYS, where
+  two sounds can be in play, a menu asks which.
+- A file dropped on a pad goes to the MPC, or to the S-9 when PAD SOURCE is S-9
+  PADS or S-9 P+K. Dropped on the S-9 wave it always goes to the S-9.
+- **▶ NAM MATRIX** and GROOVE cover both waves while they are open.
+- **S-9 → NAM** sends the S-9 through the MPC's drive, DAC, NAM and filter. Off,
+  it goes past them. On in new instances; saved projects keep their setting.
 
 ### Mouse and keyboard
 

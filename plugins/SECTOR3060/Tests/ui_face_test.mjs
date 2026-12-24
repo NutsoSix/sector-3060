@@ -1,4 +1,4 @@
-// The main page's MPC / S-9 switch, on the real editor. Needs Node 22+.
+// The main page, MPC and S-9 together, on the real editor. Needs Node 22+.
 //   node ui_face_test.mjs <UiHost.exe> <disk image> [port] [folder for screenshots]
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, existsSync } from 'node:fs';
@@ -21,7 +21,7 @@ await until(async () => { try { const t = (await (await fetch(`http://127.0.0.1:
 if (!ws) { console.log('no page'); host.kill(); process.exit(1); }
 ws.onmessage = m => { const d = JSON.parse(m.data); if (d.error) console.log('  (protocol: ' + JSON.stringify(d.error) + ')'); if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text); waiting.get(d.id)?.(d.result ?? {}); waiting.delete(d.id); };
 await send('Runtime.enable', {});
-await until(() => js(`!!document.getElementById('ctl-face-s9')`)); await sleep(1500);
+await until(() => js(`!!document.getElementById('s9-list')`)); await sleep(1500);
 const box = i => js(`(() => { const r = (${i.startsWith('.') || i.startsWith('#') ? `document.querySelector('${i}')` : i}).getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
 const mouse = (type, x, y, button = 'left', clickCount = 1) => send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !button ? 'none' : button, buttons: type === 'mouseReleased' ? 0 : button === 'left' ? 1 : button === 'right' ? 2 : 0, clickCount });
 const click = async (sel, button = 'left', count = 1) => { const b = await box(sel), x = b.x + b.w / 2, y = b.y + b.h / 2; for (let n = 1; n <= count; n++) { await mouse('mousePressed', x, y, button, n); await mouse('mouseReleased', x, y, button, n); } await sleep(150); };
@@ -33,19 +33,23 @@ const seen = s => js(`getComputedStyle(document.getElementById('${s}')).visibili
 const shot = async n => { if (!shots) return; const f = join(shots, n + '.png'); say('shot ' + f); await until(() => existsSync(f), 3000); await sleep(200); };
 
 check(await engine('s9State', { pad: 0 }).then(s => s?.ok), 'the page reaches the engine');
-check(await seen('ctl-tuning') && !await seen('s9-list'), 'it starts on the MPC side'); await shot('face-mpc');
-const mpcPad = await text('ctl-lcd-pad');
-await click('#ctl-face-s9');
-check(await seen('s9-list') && !await seen('ctl-tuning') && await seen('ctl-padsrc-0') && await seen('ctl-pad-01'), 'S-9: its panels, with the same pads and PAD SOURCE');
+const all = ['ctl-tuning', 'ctl-resonance', 's9-knob-pad-tune', 's9-knob-output', 'cv-waveform', 's9-waveform', 's9-list', 'ctl-pool-load', 'ctl-nam-load', 'ctl-refsys-chip', 's9-nam', 's9-machines', 'ctl-matrix_amount', 'ctl-engine_mode', 'ctl-padsrc-0', 'ctl-pad-01'];
+check((await Promise.all(all.map(seen))).every(Boolean) && !await js(`!!document.getElementById('ctl-face-s9')`), 'MPC, S-9 and NAM controls are all on the page at once');
+const lcd = await text('ctl-lcd-pad');
 check(await until(async () => (await text('s9-title')).includes('PAD 01 · EMPTY')), 'pad 1 is empty', await text('s9-title'));
 await shot('face-empty');
-const outside = await js(`(() => { const plate = document.querySelector('.apc-plate').getBoundingClientRect(), all = [...document.querySelectorAll('.apc-cell')].filter(n => getComputedStyle(n).visibility === 'visible' && !n.classList.contains('apc-section'));
+const outside = await js(`(() => { const plate = document.querySelector('.apc-plate').getBoundingClientRect(), all = [...document.querySelectorAll('.apc-cell')].filter(n => getComputedStyle(n).visibility === 'visible' && !n.classList.contains('apc-section') && !(n.classList.contains('apc-ctl-label') && !n.textContent.trim() && !n.children.length));
   const r = all.map(n => [n.id, n.getBoundingClientRect()]), bad = [];
   r.forEach(([a, p], i) => { if (p.right > plate.right + 1 || p.bottom > plate.bottom + 1) bad.push(a + ' outside'); r.slice(i + 1).forEach(([b, q]) => { const w = Math.min(p.right, q.right) - Math.max(p.left, q.left), h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top); if (w > 1.5 && h > 1.5) bad.push(a + ' over ' + b); }); });
   document.querySelectorAll('.s9-only.apc-chip, .s9-machine, .s9-knob .apc-ctl-label').forEach(n => { if (n.scrollWidth > n.clientWidth + 1) bad.push((n.id || n.textContent) + ' text cut'); }); return bad; })()`);
 check(outside && outside.length === 0, 'nothing overlaps, sticks out or is cut off', outside);
 
-await engine('s9Load', { disk }); await engine('s9Face', { on: true });
+const snap = () => js(`(window.__JUCE__.getNativeFunction || ((n) => () => window.__juce__.invoke(n)))('getSnapshot')().then(s => JSON.stringify(s))`).then(JSON.parse);
+const lit = i => js(`document.getElementById('${i}').classList.contains('is-on')`);
+check((await snap()).s9Nam === true && await lit('s9-nam'), 'S-9 → NAM is on'); await click('#s9-nam'); check(await until(async () => (await snap()).s9Nam === false && !await lit('s9-nam')), '  a click turns it off'); await click('#s9-nam');
+await click('#ctl-seq-chip'); check(!await seen('s9-waveform') && (await box('#cv-waveform')).h > 150, 'NAM MATRIX takes the whole screen'); await click('#ctl-seq-chip'); check(await seen('s9-waveform'), '  and gives it back');
+
+await engine('s9Load', { disk });
 check(await until(() => js(`document.querySelectorAll('.s9-row.is-disk').length === 1`)), 'a mounted disk appears in the list by itself');
 await click('.s9-row.is-disk');
 check(await until(() => js(`document.querySelectorAll('.s9-row.is-sample').length > 1`)), 'click: what is on it');
@@ -55,7 +59,7 @@ check((await st(0)).empty, '  and not loaded yet');
 await click('.s9-row.is-sample', 'left', 2);
 check(await until(async () => !(await st(0)).empty), 'double-click loads it onto pad 1');
 const name = (await st(0)).name;
-check(await until(async () => (await text('s9-title')).includes(name.toUpperCase()) && (await js(`document.querySelector('#ctl-pad-01 .apc-pad-name').textContent`)) === name), 'the pad and the title show its name', await text('s9-title'));
+check(await until(async () => (await text('s9-title')).includes(name.toUpperCase()) && (await js(`document.querySelector('#ctl-pad-01 .apc-pad-name').textContent`)) === 'S9 ' + name), 'the pad and the title show its name', await text('s9-title'));
 await sleep(400);
 check(await js(`(() => { const c = document.getElementById('s9-canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 2] > 200 && d[i] < 160) n++; return n; })()`) > 200, 'the wave is drawn');
 await shot('face-loaded');
@@ -93,15 +97,14 @@ await js(`(() => { const row = document.querySelectorAll('.s9-row.is-sample')[1]
 check(await until(async () => !(await st(4)).empty), 'a sample dragged onto pad 5 loads there');
 if (await js(`!!document.querySelector('.s9-row.is-program')`)) {
   await click('.s9-row.is-program', 'left', 2); check(await until(async () => (await st(0)).program !== ''), 'a program goes on the keys'); await sleep(500);
-  check(/^C1 /.test(await js(`document.querySelector('#ctl-pad-01 .apc-pad-name').textContent`)), '  and the pads show its notes'); await shot('face-program');
+  const src = await js(`[0,1,2,3,4,5,6].find(i => document.getElementById('ctl-padsrc-' + i).classList.contains('is-on'))`), shown = await js(`document.querySelector('#ctl-pad-01 .apc-pad-name').textContent`);
+  check([2, 3, 6].includes(src) && (src !== 2 || /^C1 /.test(shown)), '  and PAD SOURCE plays it', [src, shown]); await shot('face-program');
 }
-check(await until(() => js(`document.getElementById('ctl-face-s9').classList.contains('is-on')`)) , 'still on the S-9 side');
 await click('#ctl-pad-07'); await click('#s9-page-chop'); check(await until(() => js(`document.visibilityState === 'hidden'`)), 'CHOP opens the S-9 page in this window'); await sleep(900); await shot('face-chop');
 say('click PADS'); check(await until(() => js(`document.visibilityState === 'visible'`)), 'PADS comes back');
 check(await until(async () => (await text('s9-title')).includes('PAD 07')), '  with the same pad selected', await text('s9-title'));
-check(await js(`document.querySelectorAll('.s9-row.is-sample').length > 1 && document.getElementById('ctl-face-s9').classList.contains('is-on')`), '  and the disk still open');
-await click('#ctl-pad-01'); await click('#ctl-face-mpc');
-check(await seen('ctl-tuning') && !await seen('s9-list') && (await text('ctl-lcd-pad')) === mpcPad, 'MPC: everything as it was', await text('ctl-lcd-pad'));
+check(await js(`document.querySelectorAll('.s9-row.is-sample').length > 1`), '  and the disk still open');
+await click('#ctl-pad-01'); check((await text('ctl-lcd-pad')).slice(0, 6) === lcd.slice(0, 6), 'back on pad 1');
 check(JSON.stringify(await engine('program', {})) === mpcBefore, '  no MPC pad was touched');
 await shot('face-back');
 check(errors.length === 0, 'no script errors', errors);
