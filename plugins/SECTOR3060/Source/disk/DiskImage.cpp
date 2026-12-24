@@ -1776,7 +1776,8 @@ public:
 // Layout from mpc2emu's docs/KRZ_FORMAT.md (GPL; checked there on a K2000R) and samplerdisc's
 // docs/formats/kurzweil.md / kurzweil-krz.md (MIT), used as documentation only. A port of tools/kurz_reader.py.
 // Disc: FAT12 / FAT16 (OEM "KMSI", "KCDM..." or a DOS one), banks (.KRZ / .K25 / .K26) in any folder, files
-// through the FAT chain; or a bare bank. Bank, all big-endian: "PRAM", PCM pool offset (+4); from 32,
+// through the FAT chain; the volume at the start, or in the first readable FAT partition of a hard-disk image
+// (a DOS partition table: SoftWindows-made CDs); or an ordinary ISO 9660 CD with banks as files; or a bare bank. Bank, all big-endian: "PRAM", PCM pool offset (+4); from 32,
 // objects: negative length, hash (bit 15: type << 10 | id; 36 program, 37 keymap, 38 sample), size, name
 // offset, name, body at +8 + offset; a non-negative length ends them.
 // Sample: header count - 1 (+2), header offset (+4, from +4), flags (+6, bit 0 stereo); 32-byte headers: root,
@@ -1805,17 +1806,17 @@ public:
     struct Bank
     {
         juce::String path; int index = 0;
-        std::vector<unsigned> clusters; size_t size = 0, pool = 0;
+        std::vector<unsigned> clusters; size_t base = 0, size = 0, pool = 0;    // base: where a bank in one piece starts
         std::map<int, Smp> samples; std::map<int, Km> keymaps; std::vector<Prog> progs;
     };
     struct Rec { size_t bank; long long start; };
     std::vector<Bank> banks;
     std::vector<Rec> recs;
-    bool bare = false, fat12 = false;
-    size_t cb = 0, dataAt = 0, fatAt = 0, fatBytes = 0;
+    bool linear = false, fat12 = false;     // linear: banks in one piece (a bare bank, an ISO 9660 CD)
+    size_t cb = 0, dataAt = 0, fatAt = 0, fatBytes = 0, rootAt = 0, rootBytes = 0;
     unsigned nclusters = 0;
 
-    size_t at (const Bank& b, size_t off) const { return bare ? off : dataAt + (size_t) (b.clusters[off / cb] - 2) * cb + off % cb; }
+    size_t at (const Bank& b, size_t off) const { return linear ? b.base + off : dataAt + (size_t) (b.clusters[off / cb] - 2) * cb + off % cb; }
     unsigned b8 (const Bank& b, size_t off) const { return off < b.size ? bytes[at (b, off)] : 0u; }
     unsigned be16 (const Bank& b, size_t off) const { return b8 (b, off) << 8 | b8 (b, off + 1); }
     unsigned be32 (const Bank& b, size_t off) const { return be16 (b, off) << 16 | be16 (b, off + 2); }
@@ -1907,11 +1908,80 @@ public:
         }
     }
 
+    // Reads the FAT boot sector at byte `vol` and sets where the volume's FAT, root directory and data are.
+    bool openVolume (size_t vol, bool& kmsi, juce::String& error)
+    {
+        if (! bytes.has (vol, 512)) { error = "partition outside the image"; return false; }
+        const u8* b = bytes.p + vol;
+        kmsi = std::memcmp (b + 3, "KMSI", 4) == 0;
+        if (! (b[510] == 0x55 && b[511] == 0xAA) && ! kmsi && std::memcmp (b + 3, "KCDM", 4) != 0)
+        { error = "no FAT boot sector"; return false; }
+        const unsigned bps = le16 (b + 11), spc = b[13], rsvd = le16 (b + 14), nfat = b[16], nroot = le16 (b + 17);
+        const unsigned spf = le16 (b + 22), total = le16 (b + 19) != 0 ? le16 (b + 19) : le32 (b + 32);
+        if ((bps != 512 && bps != 1024 && bps != 2048) || spc == 0 || (spc & (spc - 1)) != 0 || nfat < 1 || nfat > 2 || nroot == 0 || spf == 0 || total == 0)
+        { error = "FAT boot sector out of range"; return false; }
+        cb = (size_t) spc * bps;
+        const size_t root = ((size_t) rsvd + (size_t) nfat * spf) * bps;
+        const size_t data = root + (((size_t) nroot * 32 + bps - 1) / bps) * bps;
+        if ((size_t) total * bps <= data) { error = "FAT boot sector out of range"; return false; }
+        const size_t clusters = ((size_t) total * bps - data) / cb;
+        if (clusters >= 65525) { error = "FAT32 is not a Kurzweil format"; return false; }
+        fat12 = clusters < 4085;
+        nclusters = (unsigned) clusters + 2;
+        fatAt = vol + (size_t) rsvd * bps;
+        fatBytes = (size_t) spf * bps;
+        rootAt = vol + root;
+        rootBytes = (size_t) nroot * 32;
+        dataAt = vol + data;
+        if (! bytes.has (fatAt, fatBytes) || ! bytes.has (rootAt, rootBytes)) { error = "FAT volume cut short"; return false; }
+        return true;
+    }
+
+    // The banks among an ISO 9660 directory's files (each file is one piece).
+    void walkIso (size_t at, size_t length, const juce::String& path, std::set<size_t>& seen, int depth)
+    {
+        if (depth > 16 || ! seen.insert (at).second || ! bytes.has (at, length)) return;
+        for (size_t o = at, end = at + length; o < end;)
+        {
+            const size_t len = bytes[o];
+            if (len == 0) { o = (o / 2048 + 1) * 2048; continue; }        // records do not cross sectors
+            if (len < 34 || o + len > end || (size_t) bytes[o + 32] + 33 > len) break;
+            const size_t start = (size_t) le32 (bytes, o + 2) * 2048, size = le32 (bytes, o + 10);
+            const unsigned flags = bytes[o + 25];
+            juce::String name;
+            for (size_t i = 0; i < bytes[o + 32]; ++i) name += (juce::juce_wchar) bytes[o + 33 + i];
+            const bool self = bytes[o + 32] == 1 && bytes[o + 33] <= 1;   // the directory itself, its parent
+            o += len;
+            if (self) continue;
+            name = name.upToFirstOccurrenceOf (";", false, false);
+            if (flags & 2) { walkIso (start, size, path + name + "/", seen, depth + 1); continue; }
+            const auto ext = name.fromLastOccurrenceOf (".", false, false).toUpperCase();
+            if ((ext != "KRZ" && ext != "K25" && ext != "K26") || size < 36) continue;
+            if (! bytes.has (start, size)) { notes.add (path + name + ": outside the image"); continue; }
+            if (std::memcmp (bytes.p + start, "PRAM", 4) != 0) { notes.add (path + name + ": not a PRAM bank"); continue; }
+            Bank b; b.path = path + name; b.base = start; b.size = size; b.index = (int) banks.size() + 1;
+            banks.push_back (std::move (b));
+            readBank (banks.size() - 1);
+        }
+    }
+
+    bool openIso (bool raw)
+    {
+        const size_t pvd = 16 * 2048;
+        if (! bytes.has (pvd, 2048) || bytes[pvd] != 1 || std::memcmp (bytes.p + pvd + 1, "CD001", 5) != 0 || le16 (bytes, pvd + 128) != 2048)
+            return false;
+        linear = true;
+        std::set<size_t> seen;
+        walkIso ((size_t) le32 (bytes, pvd + 156 + 2) * 2048, le32 (bytes, pvd + 156 + 10), {}, seen, 0);
+        format = juce::String ("Kurzweil K2000 / K2500 / K2600 banks on a CD-ROM") + (raw ? " (CD .bin)" : "");
+        return ! banks.empty();
+    }
+
     bool parse (juce::String& error)
     {
         if (bytes.n >= 36 && std::memcmp (bytes.p, "PRAM", 4) == 0)
         {
-            bare = true;
+            linear = true;
             format = "Kurzweil K2000 bank";
             Bank b; b.path = source.getFileName(); b.size = bytes.n; b.index = 1;
             banks.push_back (std::move (b));
@@ -1924,30 +1994,32 @@ public:
         bool raw = false;
         if (bytes.n >= 2352 && bytes.n % 2352 == 0 && bytes[0] == 0 && bytes[1] == 0xFF && bytes[11] == 0
             && (std::memcmp (bytes.p + 19, "KMSI", 4) == 0 || std::memcmp (bytes.p + 19, "KCDM", 4) == 0
-                || (bytes[16 + 510] == 0x55 && bytes[16 + 511] == 0xAA)))
+                || (bytes[16 + 510] == 0x55 && bytes[16 + 511] == 0xAA)
+                || (bytes.has (16 * 2352 + 16, 6) && std::memcmp (bytes.p + 16 * 2352 + 17, "CD001", 5) == 0)))
             raw = unwrapBin (bytes);
-        const bool kmsi = std::memcmp (bytes.p + 3, "KMSI", 4) == 0;
-        if (! (bytes[510] == 0x55 && bytes[511] == 0xAA) && ! kmsi && std::memcmp (bytes.p + 3, "KCDM", 4) != 0)
-        { error = "no FAT boot sector"; return false; }
-        const unsigned bps = le16 (bytes, 11), spc = bytes[13], rsvd = le16 (bytes, 14), nfat = bytes[16], nroot = le16 (bytes, 17);
-        const unsigned spf = le16 (bytes, 22), total = le16 (bytes, 19) != 0 ? le16 (bytes, 19) : le32 (bytes, 32);
-        if ((bps != 512 && bps != 1024 && bps != 2048) || spc == 0 || (spc & (spc - 1)) != 0 || nfat < 1 || nfat > 2 || nroot == 0 || spf == 0 || total == 0)
-        { error = "FAT boot sector out of range"; return false; }
-        cb = (size_t) spc * bps;
-        const size_t rootAt = ((size_t) rsvd + (size_t) nfat * spf) * bps;
-        dataAt = rootAt + (((size_t) nroot * 32 + bps - 1) / bps) * bps;
-        if ((size_t) total * bps <= dataAt) { error = "FAT boot sector out of range"; return false; }
-        const size_t clusters = ((size_t) total * bps - dataAt) / cb;
-        if (clusters >= 65525) { error = "FAT32 is not a Kurzweil format"; return false; }
-        fat12 = clusters < 4085;
-        nclusters = (unsigned) clusters + 2;
-        fatAt = (size_t) rsvd * bps;
-        fatBytes = (size_t) spf * bps;
-        if (! bytes.has (fatAt, fatBytes) || ! bytes.has (rootAt, (size_t) nroot * 32)) { error = "FAT volume cut short"; return false; }
-        format = juce::String ("Kurzweil K2000 / K2500 / K2600 disc") + (kmsi ? " (KMSI)" : "") + (raw ? " (CD .bin)" : "");
+        bool kmsi = false;
+        juce::String why;
+        bool open = openVolume (0, kmsi, why), partition = false;
+        if (! open && bytes[510] == 0x55 && bytes[511] == 0xAA)
+            for (size_t k = 0; k < 4 && ! open; ++k)
+            {
+                const size_t e = 446 + 16 * k;
+                const unsigned type = bytes[e + 4];
+                const auto start = (size_t) le32 (bytes, e + 8) * 512;
+                if ((type == 0x01 || type == 0x04 || type == 0x06 || type == 0x0E) && start != 0)
+                    open = partition = openVolume (start, kmsi, why);
+            }
+        if (! open)
+        {
+            if (openIso (raw)) return finish();
+            error = why;
+            return false;
+        }
+        format = juce::String ("Kurzweil K2000 / K2500 / K2600 disc") + (kmsi ? " (KMSI)" : "") + (partition ? " (partition)" : "")
+               + (raw ? " (CD .bin)" : "");
         std::vector<Bank> found;
         std::set<unsigned> seen;
-        walk (std::vector<u8> (bytes.p + rootAt, bytes.p + rootAt + (size_t) nroot * 32), {}, found, seen, 0);
+        walk (std::vector<u8> (bytes.p + rootAt, bytes.p + rootAt + rootBytes), {}, found, seen, 0);
         for (auto& b : found)
         {
             const auto need = (b.size + cb - 1) / cb;

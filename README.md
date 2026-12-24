@@ -15,13 +15,21 @@ program under a drum kit, from the same pads, sequencer and bus.
 
 ## Download
 
-Get **SECTOR3060-1.10.1-Windows-Setup.exe** from the
+Get **SECTOR3060-1.10.2-Windows-Setup.exe** from the
 [latest release](https://github.com/NutsoSix/sector-3060/releases/latest).
 It installs the VST3 instrument, the standalone app and the manuals. The full
 source is on the same page.
 
 Requirements: Windows 10/11 x64 and the Microsoft Edge WebView2 Runtime, which
 comes with current Windows.
+
+## New in 1.10.2: more Kurzweil discs open
+
+- **Fixed: some Kurzweil CDs gave an error when mounted.** Two more layouts are read, as
+  .iso and as raw .bin: hard-disk images, where the Kurzweil disk is inside a partition,
+  and ordinary computer CDs with .KRZ / .K25 / .K26 banks as files.
+- Programs that use sounds from another bank on the disc are still left out. Their samples
+  can be loaded.
 
 ## New in 1.10.1: disks named by their maker
 

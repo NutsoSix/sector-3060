@@ -1,4 +1,4 @@
-SECTOR 3060 1.10.1 (MPC 3060 drum sampler + SECTOR-9 disk sampler engine)
+SECTOR 3060 1.10.2 (MPC 3060 drum sampler + SECTOR-9 disk sampler engine)
 Copyright (C) 2026 NutsoSix
 
 This program is free software: you can redistribute it and/or modify it under
@@ -10,8 +10,8 @@ ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
 FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License below for
 more details.
 
-Source code: https://github.com/NutsoSix/sector-3060/releases/tag/v1.10.1
-(SECTOR3060-1.10.1-source.zip). Third-party components and their licenses are
+Source code: https://github.com/NutsoSix/sector-3060/releases/tag/v1.10.2
+(SECTOR3060-1.10.2-source.zip). Third-party components and their licenses are
 listed in THIRD_PARTY_LICENSES.md.
 
 MPC, Akai, Roland, Ensoniq, E-mu, Kurzweil and Ableton are trademarks of their

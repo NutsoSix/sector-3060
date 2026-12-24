@@ -2979,6 +2979,132 @@ static void testDiskImages()
     check (images >= 15, "disk fixtures: every image format opens (" + std::to_string (images) + ")");
     std::cout << "  disk images: " << images << " opened, " << samplesOk << "/" << samplesAll << " samples\n";
 
+    // A Kurzweil volume inside a DOS partition (hard-disk images put on CD), plain and as a raw CD .bin,
+    // reads the same as the volume alone.
+    {
+        juce::String e1, e2;
+        juce::MemoryBlock vol;
+        dir.getChildFile ("krz_disc.iso").loadFileAsData (vol);
+        const size_t lead = 17 * 512, n = (lead + vol.getSize() + 2047) / 2048;
+        juce::MemoryBlock hd (n * 2048, true), cd (n * 2352, true);
+        auto* h = (juce::uint8*) hd.getData();
+        h[0] = 0xEB; h[1] = 0x2E; std::memcpy (h + 2, "IINSIGNIA Format 2.0", 20);
+        h[446 + 4] = 0x06; h[446 + 8] = 17; h[510] = 0x55; h[511] = 0xAA;
+        std::memcpy (h + lead, vol.getData(), vol.getSize());
+        for (size_t s = 0; s < n; ++s)
+        {
+            auto* c = (juce::uint8*) cd.getData() + s * 2352;
+            std::memset (c + 1, 0xFF, 10); c[15] = 1;
+            std::memcpy (c + 16, h + s * 2048, 2048);
+        }
+        auto plain = disk::open (dir.getChildFile ("krz_disc.iso"), e1);
+        for (const auto* m : { &hd, &cd })
+        {
+            const std::string what = m == &hd ? "partitioned Kurzweil image" : "partitioned Kurzweil CD .bin";
+            const juce::TemporaryFile tmp (m == &hd ? ".img" : ".bin");
+            tmp.getFile().replaceWithData (m->getData(), m->getSize());
+            auto part = disk::open (tmp.getFile(), e2);
+            check (part != nullptr, what + " opens " + e2.toStdString());
+            if (part == nullptr || plain == nullptr) continue;
+            bool same = part->samples.size() == plain->samples.size() && part->programs.size() == plain->programs.size() && ! part->samples.empty();
+            for (size_t i = 0; same && i < part->samples.size(); ++i)
+            {
+                juce::AudioBuffer<float> a, b;
+                same = part->load (part->samples[i], a, e2) && plain->load (plain->samples[i], b, e1)
+                    && a.getNumSamples() == b.getNumSamples() && a.getNumChannels() == b.getNumChannels();
+                for (int c = 0; same && c < a.getNumChannels(); ++c)
+                    same = std::memcmp (a.getReadPointer (c), b.getReadPointer (c), sizeof (float) * (size_t) a.getNumSamples()) == 0;
+            }
+            check (same && disk::familyOf (*part) == "KURZWEIL", what + ": same samples and programs as the volume alone");
+        }
+        // Banks as files on an ordinary ISO 9660 CD, in a folder, plain and as a raw .bin: as the bare bank.
+        {
+            juce::MemoryBlock bank;
+            dir.getChildFile ("krz_demo.krz").loadFileAsData (bank);
+            const size_t sectors = 21 + (bank.getSize() + 2047) / 2048;
+            juce::MemoryBlock iso (sectors * 2048, true), bin (sectors * 2352, true);
+            auto* d = (juce::uint8*) iso.getData();
+            auto record = [&] (size_t at, unsigned sector, size_t size, int flags, const juce::String& name)
+            {
+                const auto len = (33 + (size_t) name.length() + 1) & ~(size_t) 1;
+                d[at] = (juce::uint8) len;
+                for (int k = 0; k < 4; ++k) { d[at + 2 + (size_t) k] = (juce::uint8) (sector >> (8 * k)); d[at + 10 + (size_t) k] = (juce::uint8) (size >> (8 * k)); }
+                d[at + 25] = (juce::uint8) flags;
+                d[at + 32] = (juce::uint8) name.length();
+                for (int k = 0; k < name.length(); ++k) d[at + 33 + (size_t) k] = (juce::uint8) name[k];
+                return at + len;
+            };
+            auto* v = d + 16 * 2048;
+            v[0] = 1; std::memcpy (v + 1, "CD001", 5); v[129] = 8;
+            v[156 + 2] = 18; v[156 + 11] = 8;
+            auto at = record (record (18 * 2048, 18, 2048, 2, "A"), 18, 2048, 2, "B");
+            d[18 * 2048 + 33] = 0; d[at - 1] = 1;                               // "." and ".."
+            at = record (at, 20, 100, 0, "FAKE.KRZ;1");
+            record (at, 19, 2048, 2, "BANKS");
+            record (19 * 2048, 21, bank.getSize(), 0, "DEMO.KRZ;1");
+            std::memcpy (d + 21 * 2048, bank.getData(), bank.getSize());
+            for (size_t s = 0; s < sectors; ++s)
+            {
+                auto* c = (juce::uint8*) bin.getData() + s * 2352;
+                std::memset (c + 1, 0xFF, 10); c[15] = 1;
+                std::memcpy (c + 16, d + s * 2048, 2048);
+            }
+            auto bare = disk::open (dir.getChildFile ("krz_demo.krz"), e1);
+            for (const auto* m : { &iso, &bin })
+            {
+                const std::string what = m == &iso ? "Kurzweil banks on an ISO CD" : "Kurzweil banks on a CD .bin";
+                const juce::TemporaryFile tmp (m == &iso ? ".iso" : ".bin");
+                tmp.getFile().replaceWithData (m->getData(), m->getSize());
+                auto cdrom = disk::open (tmp.getFile(), e2);
+                check (cdrom != nullptr, what + " opens " + e2.toStdString());
+                if (cdrom == nullptr || bare == nullptr) continue;
+                bool same = cdrom->samples.size() == bare->samples.size() && cdrom->programs.size() == bare->programs.size() && ! bare->samples.empty();
+                for (size_t i = 0; same && i < bare->samples.size(); ++i)
+                {
+                    juce::AudioBuffer<float> a, b;
+                    same = cdrom->load (cdrom->samples[i], a, e2) && bare->load (bare->samples[i], b, e1)
+                        && a.getNumSamples() == b.getNumSamples() && a.getNumChannels() == b.getNumChannels();
+                    for (int c = 0; same && c < a.getNumChannels(); ++c)
+                        same = std::memcmp (a.getReadPointer (c), b.getReadPointer (c), sizeof (float) * (size_t) a.getNumSamples()) == 0;
+                }
+                check (same && disk::familyOf (*cdrom) == "KURZWEIL" && cdrom->notes.joinIntoString ("|").contains ("FAKE.KRZ: not a PRAM bank"),
+                       what + ": same samples and programs as the bank alone");
+            }
+        }
+        // A partition table pointing past the end is refused, not read.
+        h[446 + 11] = 0x7F;
+        const juce::TemporaryFile tmp (".img");
+        tmp.getFile().replaceWithData (hd.getData(), hd.getSize());
+        check (disk::open (tmp.getFile(), e2) == nullptr, "a partition outside the image is refused");
+    }
+
+    // Any disk named in SECTOR3060_DISK: opens, and every sample on it loads.
+    const auto real = juce::SystemStats::getEnvironmentVariable ("SECTOR3060_DISK", {});
+    if (real.isNotEmpty())
+    {
+        juce::String e;
+        auto image = disk::open (juce::File (real), e);
+        check (image != nullptr, "SECTOR3060_DISK opens " + e.toStdString());
+        if (image != nullptr)
+        {
+            int good = 0, silent = 0, lost = 0;
+            juce::String firstBad;
+            for (const auto& s : image->samples)
+            {
+                juce::AudioBuffer<float> buf;
+                if (! image->load (s, buf, e)) { if (firstBad.isEmpty()) firstBad = s.name + ": " + e; continue; }
+                ++good;
+                if (buf.getMagnitude (0, buf.getNumSamples()) == 0.0f) ++silent;
+            }
+            for (const auto& p : image->programs)
+                for (const auto& z : p.zones) lost += image->find (z.sampleId) == nullptr ? 1 : 0;
+            std::cout << "  SECTOR3060_DISK: " << image->format << ", " << image->programs.size() << " programs, " << good << "/"
+                      << image->samples.size() << " samples load, " << silent << " silent, " << lost << " zones without a sample\n";
+            for (const auto& n : image->notes) std::cout << "    note: " << n << "\n";
+            check (good == (int) image->samples.size() && good > 0, "SECTOR3060_DISK: every sample loads " + firstBad.toStdString());
+        }
+    }
+
     // A program on an Akai hard disk image maps zones onto samples it holds.
     juce::String err;
     if (auto akai = disk::open (dir.getChildFile ("akai_hd.iso"), err))

@@ -3,6 +3,14 @@
 SECTOR 3060 is MPC 3060 (v1.6.0) and SECTOR-9 (v0.3.1, commit 81f2776) in one
 plugin. The MPC 3060 history below is kept as it was.
 
+## 1.10.2 - 2026-12-24: more Kurzweil discs open
+
+- **Fixed: some Kurzweil CDs gave an error when mounted.** Two more layouts are read, as
+  .iso and as raw .bin: hard-disk images, where the Kurzweil disk is inside a partition,
+  and ordinary computer CDs with .KRZ / .K25 / .K26 banks as files.
+- Programs that use sounds from another bank on the disc are still left out. Their samples
+  can be loaded.
+
 ## 1.10.1 - 2026-12-24: disks named by their maker
 
 - **Fixed: E-mu and Kurzweil disks, and Ableton kits, were called ROLAND** in the S-9
