@@ -15,13 +15,27 @@ program under a drum kit, from the same pads, sequencer and bus.
 
 ## Download
 
-Get **SECTOR3060-1.10.3-Windows-Setup.exe** from the
+Get **SECTOR3060-1.11.0-Windows-Setup.exe** from the
 [latest release](https://github.com/NutsoSix/sector-3060/releases/latest).
 It installs the VST3 instrument, the standalone app and the manuals. The full
 source is on the same page.
 
 Requirements: Windows 10/11 x64 and the Microsoft Edge WebView2 Runtime, which
 comes with current Windows.
+
+## New in 1.11.0: MPC and S-9 on one main page
+
+- **New: an MPC / S-9 switch on the main page.** The 16 pads stay; the wave screen, the knobs
+  and both lower panels change to the S-9's:
+  - the pad's wave with its loop: drag across it to loop, drag an edge to move it; UNDO;
+  - TUNE, LEVEL, PAN, ATTACK, DECAY, SUSTAIN, RELEASE, CUTOFF and RESO of the S-9 pad, S-9 DRIVE and
+    S-9 OUT. Right-click a knob for MIDI learn;
+  - the disk list: MOUNT DISK, click to listen, double-click or drag onto a pad to load, FIND by name;
+  - the vintage DACs, the pad's output and choke group, and the keys pad;
+  - buttons that open CHOP, LAYERS, STRETCH, MOD and the other S-9 pages in this window.
+- On the S-9 side a click plays the S-9 pad. MIDI still follows PAD SOURCE.
+- One selected pad: the S-9 pages open on the pad chosen on the main page, and the other way round.
+- The main page is kept as you left it while another page is open.
 
 ## New in 1.10.3: black pages fixed, more Kurzweil programs
 

@@ -1,6 +1,6 @@
 # SECTOR 3060 — User Manual
 
-Version 1.10.3 (MPC 3060 1.6.0 + SECTOR-9 0.3.1) · Windows VST3 + Standalone · Built with Audio Plugin
+Version 1.11.0 (MPC 3060 1.6.0 + SECTOR-9 0.3.1) · Windows VST3 + Standalone · Built with Audio Plugin
 Coder (APC)
 
 SECTOR 3060 is a vintage-style drum sampler: 16 pads × 4 banks, a switchable
@@ -24,7 +24,7 @@ Akai Professional.
 
 ### Installer
 
-Run `SECTOR3060-1.10.3-Windows-Setup.exe` and follow the prompts. The installer
+Run `SECTOR3060-1.11.0-Windows-Setup.exe` and follow the prompts. The installer
 offers these components:
 
 | Component | What it installs | Default location |
@@ -86,6 +86,24 @@ accents and a green NAM Matrix LCD.
 | **16 Velocity Pads** | Current bank's pads, keyboard labels, MIDI 36–51, memory badge |
 | **Sample Pool** | Per-bank load count, LOAD and CLEAR |
 | **REF SYS** | The master's reference system window (Room, Stage, Wall Bass, Mix; see section 13) |
+
+### The MPC / S-9 switch (v1.11.0)
+
+The two buttons under the name choose whose controls the main page shows. The
+16 pads, PAD SOURCE, the page buttons and the meter stay where they are.
+The switch changes only the page: MIDI goes on following PAD SOURCE and ROUTE.
+
+| On S-9 | What it does |
+| --- | --- |
+| Wave | The selected S-9 pad with its loop. Drag across it to set a loop; drag an edge to move it. **LOOP** picks off, forward, alternate or until release. **PLAY**, **LOAD WAV**, **CHOP**, **CLEAR**, **UNDO** (also Ctrl+Z). |
+| Knobs | TUNE, LEVEL, PAN, ATTACK, DECAY, SUSTAIN, RELEASE, CUTOFF and RESO of the selected S-9 pad; S-9 DRIVE and S-9 OUT for the whole engine. Drag, wheel, Shift = fine, double-click = default, right-click = MIDI learn. |
+| Disk list | **MOUNT DISK** opens sampler disk images, CDs and Ableton files. Click a disk to open it. Click a sample to listen; double-click it, press **→ PAD** or drag it onto a pad to load it. A program goes on the keys. Type in **FIND** to search the disk. **LOAD FOLDER** fills the 16 pads. |
+| Right panel | The vintage DAC, the pad's output and choke group, the pad the keys play, and buttons for CHOP, LAYERS, STRETCH, MOD, PRINT and the other S-9 pages. |
+| Pads | Click = play and select the S-9 pad, whatever PAD SOURCE says. Right-click = clear it (UNDO brings it back). Drop a sound file on a pad to load it: a copy is kept in `Documents\SECTOR-9\Dropped`, so the session finds it again. With a program on the keys, the pads play its notes (C1 up, by bank); choose S-9 P+K to have the pads and the program together. |
+
+Clicks on the S-9 side are recorded when the record track's PROGRAM is S-9 ENGINE.
+To load a new sound onto a pad without losing the old one, use another pad:
+loading replaces the pad's sound, and UNDO brings it back.
 
 ### Mouse and keyboard
 

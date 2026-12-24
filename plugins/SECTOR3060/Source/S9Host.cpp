@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "S9/S9Processor.h"
+#include "S9/S9Editor.h"
 
 //==============================================================================
 S9ForwardParam::S9ForwardParam (juce::RangedAudioParameter& t)
@@ -117,6 +118,8 @@ public:
         }
     }
 
+    Sector9Editor* engineEditor() const { return dynamic_cast<Sector9Editor*> (editor.get()); }
+
     void fitInto (int width, int height) override
     {
         if (editor == nullptr) { setSize (width, height); return; }
@@ -193,6 +196,25 @@ S9Window::S9Window (MPC3060AudioProcessorEditor& o, MPC3060AudioProcessor& p, bo
     setVisible (true);
     useSoftwareRenderer();
     toFront (true);
+}
+
+void S9Window::showPage (int page, int pad)
+{
+    auto* content = dynamic_cast<Content*> (getContentComponent());
+    if (auto* e = content != nullptr ? content->engineEditor() : nullptr)
+    {
+        e->state().pad = juce::jlimit (0, Sector9Processor::numPads - 1, pad);
+        e->state().notify();
+        if (page >= 0)
+            e->showPage (page);
+    }
+}
+
+int S9Window::selectedPad() const
+{
+    auto* content = dynamic_cast<Content*> (getContentComponent());
+    auto* e = content != nullptr ? content->engineEditor() : nullptr;
+    return e != nullptr ? e->state().pad : -1;
 }
 
 /* Inside a DAW, this second top-level window of the plugin could turn black

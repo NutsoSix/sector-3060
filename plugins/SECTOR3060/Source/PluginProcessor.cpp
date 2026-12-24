@@ -695,6 +695,17 @@ void MPC3060AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     }
     uiTriggerCount = 0;
 
+    // A click on the main page's S-9 side: recorded when the record track plays S-9, as its MIDI is.
+    if (const int hit = faceHit.exchange (0, std::memory_order_acquire); hit != 0 && seqRuns)
+    {
+        const auto* lm = liveModel.load (std::memory_order_acquire);
+        const int note = hit >> 8;
+        if (lm != nullptr && note >= 36 && note <= 99
+            && lm->seqs[(size_t) juce::jlimit (0, mpc::seq::kMaxSequences - 1, requestedSequence())]
+                   .tracks[(size_t) recTrack.load (std::memory_order_relaxed)].program == mpc::kS9Program)
+            recordHit (seqPpqAt (0), note - 36, (float) (hit & 0xff) / 127.0f, -1, 0.0f, true);
+    }
+
     // ---- MIDI ---------------------------------------------------------------
     for (const auto meta : midi)
     {
@@ -2148,6 +2159,7 @@ juce::var MPC3060AudioProcessor::getSnapshot()
     root->setProperty ("padVelocity", juce::var (*padVelocityArr));
     root->setProperty ("padMemory", juce::var (*padMemoryArr));
     addPadSourceSnapshot (*root);
+    addS9FaceSnapshot (*root);
     root->setProperty ("loadedCount", loadedCount);
     root->setProperty ("totalLoaded", samples.installedCount());
     root->setProperty ("padState", makePadStateJson (base + selected));

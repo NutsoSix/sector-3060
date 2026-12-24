@@ -50,6 +50,8 @@ public:
     void closeButtonPressed() override;
     void activeWindowStatusChanged() override;
     void visibilityChanged() override;
+    void showPage (int page, int pad);     // an S-9 ENGINE page (Sector9Editor::showPage) with this pad selected
+    int  selectedPad() const;
 
 private:
     void useSoftwareRenderer();

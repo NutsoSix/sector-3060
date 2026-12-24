@@ -144,6 +144,14 @@ public:
     std::atomic<bool>  s9ThroughBus { false };
     juce::var s9Load (const juce::var& args);
 
+    /* The main page's MPC / S-9 switch: 0 = its knobs, wave and left panel are
+       the MPC's, 1 = the S-9's. Only what the page shows; MIDI follows PAD SOURCE. */
+    std::atomic<int>   mainFace { 0 };
+    std::atomic<int>   faceHit { 0 };    // a click on the S-9 side for the recorder: note << 8 | velocity 1-127
+    juce::File         s9DropFolder;     // for tests: where dropped files are kept (empty = Documents/SECTOR-9/Dropped)
+    juce::var s9FaceCommand (const juce::String& cmd, const juce::var& args);
+    void addS9FaceSnapshot (juce::DynamicObject& root);
+
     /* PAD SOURCE (1.2.0): what the 16 pads on the main panel, and the MIDI
        that ROUTE gives the pads, play. Switches set the S-9 engine's own
        PADS / KEYS mode to match; the engine's mode changing (S-9 window, a
@@ -341,6 +349,8 @@ private:
     std::atomic<int>  activeBank { 0 };
     std::atomic<int>  activeProgram { 0 };
     std::atomic<int>  selectedPad { 0 };
+    juce::RangedAudioParameter* faceGesture = nullptr;   // message thread: the S-9 knob being dragged on the main page
+    int               faceNote = -1;                     // message thread: the S-9 note held from the main page
     std::atomic<int>  voiceCount { 0 };
     std::atomic<float> meterL { 0.0f };
     std::atomic<float> meterR { 0.0f };

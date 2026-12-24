@@ -30,6 +30,8 @@ public:
     void resized() override;
 
     // ---- CLASSIC SEQ pop-out windows (v1.5.0) ------------------------------
+    void showS9Page (int s9Page);                    // the open S-9 ENGINE page: this page of it (-1 = as it is), our pad
+    void chooseForS9 (const juce::String& what);     // file windows of the main page's S-9 side: "disk", "folder", "wav"
     void openPopWindow (const juce::String& page);   // in the main window, unless it is open as its own
     void openOwnWindow (const juce::String& page);
     void showPads();
@@ -96,6 +98,7 @@ private:
     // ---- file choosers ------------------------------------------------------
     std::unique_ptr<nativepopups::OwnedFileChooser> fileChooser;
     juce::File lastSampleDir;
+    juce::File lastDiskDir;
     bool fileChooserOpen = false;
     bool dragInProgress = false;
 

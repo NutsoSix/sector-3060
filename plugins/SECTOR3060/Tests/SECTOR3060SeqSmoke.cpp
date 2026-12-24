@@ -5,6 +5,7 @@
 
 #include "PluginProcessor.h"
 #include "S9/S9Processor.h"
+#include "S9/Machines.h"
 #include "LiveImage.h"
 
 #include <cmath>
@@ -587,6 +588,176 @@ int main()
         wav.deleteFile();
         for (auto* name : { "sector3060-soft.wav", "sector3060-hard.wav", "sector3060-layers.adg" })
             juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (name).deleteFile();
+    }
+
+    // ---- the main page's S-9 side (MPC / S-9 switch) ------------------------------
+    {
+        std::unique_ptr<juce::AudioProcessor> baseF (createPluginFilter());
+        auto* f = dynamic_cast<MPC3060AudioProcessor*> (baseF.get());
+        f->setRateAndBufferSizeDetails (48000.0, 512);
+        f->prepareToPlay (48000.0, 512);
+        FakeHead headF;
+        headF.playing = false;
+        auto& eng = f->s9Engine();
+        auto cmd = [&] (const char* c, std::initializer_list<std::pair<const char*, juce::var>> a) { return f->seqCommand (c, obj (a)); };
+        auto about = [] (double a, double b, double by) { return std::abs (a - b) <= by; };
+
+        const auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sector3060-face-test");
+        tmp.deleteRecursively();
+        tmp.createDirectory();
+        const auto wav = tmp.getChildFile ("tone.wav");
+        {
+            juce::AudioBuffer<float> b (1, 24000);
+            for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, i < 12000 ? 0.5f * (float) std::sin (i * 0.06) : 0.0f);
+            juce::WavAudioFormat fmt;
+            std::unique_ptr<juce::OutputStream> os = std::make_unique<juce::FileOutputStream> (wav);
+            auto w = fmt.createWriterFor (os, juce::AudioFormatWriterOptions{}.withSampleRate (48000.0).withNumChannels (1).withBitsPerSample (16));
+            if (w != nullptr) w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+        }
+
+        check ((int) f->getSnapshot()["face"] == 0, "the main page starts on the MPC side");
+        const int sourceBefore = f->getPadSource();
+        cmd ("s9Face", { { "on", true } });
+        check ((int) f->getSnapshot()["face"] == 1 && f->getPadSource() == sourceBefore, "the switch shows the S-9 side and leaves PAD SOURCE alone");
+
+        auto s = cmd ("s9State", { { "pad", 2 } });
+        check ((bool) s["ok"] && (bool) s["empty"] && (int) s["loopStart"] == -1, "an empty S-9 pad says so");
+        check (! (bool) cmd ("s9Loop", { { "pad", 2 }, { "type", 0 } })["ok"] && ! (bool) cmd ("s9Clear", { { "pad", 2 } })["ok"], "no loop or clear on an empty pad");
+
+        cmd ("s9Load", { { "path", wav.getFullPathName() }, { "pad", 2 } });
+        s = cmd ("s9State", { { "pad", 2 } });
+        check (! (bool) s["empty"] && (int) s["frames"] == 24000 && about (s["rate"], 48000.0, 0.1), "a loaded pad's sound");
+        const auto rev = s["rev"].toString();
+        const auto pk = cmd ("s9Peaks", { { "pad", 2 }, { "points", 100 } });
+        check (pk["max"].size() == 100 && about (pk["max"][10], 0.5, 0.02) && about (pk["min"][10], -0.5, 0.02) && about (pk["max"][80], 0.0, 0.001), "its wave: a tone, then silence");
+
+        // Loop: drawn, type, off, undo.
+        cmd ("s9Loop", { { "pad", 2 }, { "from", 0.25 }, { "to", 0.5 } });
+        s = cmd ("s9State", { { "pad", 2 } });
+        check ((int) s["loopStart"] == 6000 && (int) s["loopEnd"] == 11999 && (int) s["loopType"] == 0 && s["rev"].toString() == rev, "a loop drawn on the wave");
+        cmd ("s9Loop", { { "pad", 2 }, { "type", 1 } });
+        s = cmd ("s9State", { { "pad", 2 } });
+        check ((int) s["loopType"] == 1 && (int) s["loopStart"] == 6000, "ALTERNATE keeps the loop's place");
+        cmd ("s9Loop", { { "pad", 2 }, { "from", 0.9 }, { "to", 0.1 } });
+        s = cmd ("s9State", { { "pad", 2 } });
+        check ((int) s["loopStart"] >= 0 && (int) s["loopStart"] < (int) s["loopEnd"] && (int) s["loopEnd"] < 24000, "a backwards loop stays inside the sound");
+        cmd ("s9Undo", {});
+        cmd ("s9Loop", { { "pad", 2 }, { "type", -1 } });
+        check ((int) cmd ("s9State", { { "pad", 2 } })["loopStart"] == -1, "loop off");
+        cmd ("s9Undo", {});
+        check ((int) cmd ("s9State", { { "pad", 2 } })["loopStart"] == 6000, "UNDO brings the loop back");
+        cmd ("s9Loop", { { "pad", 2 }, { "type", -1 } });
+
+        // Knobs: the engine's own parameters, with the host told.
+        auto value = [&] (const char* id) { return eng.params.getRawParameterValue (id)->load(); };
+        auto r = cmd ("s9Param", { { "id", "pad:tune" }, { "pad", 2 }, { "v", 0.75 }, { "phase", "tap" } });
+        check (about (value ("pad3tune"), 12.0, 0.01) && r["t"].toString() == "+12 st", "TUNE turns pad 3's tune");
+        check (about (value ("pad2tune"), 0.0, 0.001), "and no other pad's");
+        for (auto* prm : f->getParameters())
+            if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*> (prm); withId != nullptr && withId->paramID == "s9_pad3tune")
+                check (about (prm->getValue(), 0.75, 0.001), "the host's s9_pad3tune follows");
+        cmd ("s9Param", { { "id", "pad:tune" }, { "pad", 2 }, { "v", 0.6 }, { "phase", "begin" } });
+        cmd ("s9Param", { { "id", "pad:pan" }, { "pad", 2 }, { "v", 1.0 }, { "phase", "begin" } });      // a lost release: the first gesture is closed
+        cmd ("s9Param", { { "id", "pad:pan" }, { "pad", 2 }, { "v", 1.0 }, { "phase", "end" } });
+        check (about (value ("pad3pan"), 1.0, 0.001), "PAN");
+        for (auto* id : { "pad:tune", "pad:pan" }) cmd ("s9Param", { { "id", id }, { "pad", 2 }, { "def", true } });
+        check (about (value ("pad3tune"), 0.0, 0.001) && about (value ("pad3pan"), 0.0, 0.011), "double-click: the defaults");
+        cmd ("s9Param", { { "id", "machine" }, { "index", 1 } });
+        cmd ("s9Param", { { "id", "pad:out" }, { "pad", 2 }, { "index", 3 } });
+        cmd ("s9Param", { { "id", "pad:choke" }, { "pad", 2 }, { "index", 8 } });
+        cmd ("s9Param", { { "id", "keyspad" }, { "index", 5 } });
+        s = cmd ("s9State", { { "pad", 2 } });
+        check ((int) s["machine"] == 1 && (int) s["out"] == 3 && (int) s["choke"] == 8 && (int) s["keyspad"] == 5, "machine, output, choke and keys pad menus");
+        check (cmd ("s9Machines", {}).size() == (int) machines().size(), "every machine is listed");
+        cmd ("s9Param", { { "id", "machine" }, { "index", 0 } });
+        cmd ("s9Param", { { "id", "pad:out" }, { "pad", 2 }, { "index", 0 } });
+        cmd ("s9Param", { { "id", "pad:choke" }, { "pad", 2 }, { "index", 0 } });
+        check (! (bool) cmd ("s9Param", { { "id", "pad:nothing" }, { "v", 1.0 } })["ok"], "an unknown control is refused");
+        cmd ("s9Learn", { { "id", "pad:cutoff" }, { "pad", 2 } });
+        check (eng.learning() == "pad3cutoff" && cmd ("s9State", { { "pad", 2 } })["knobs"]["pad:cutoff"]["cc"].toString() == "LEARN", "MIDI learn waits for a control");
+        cmd ("s9Learn", { { "id", "pad:cutoff" }, { "pad", 2 }, { "cancel", true } });
+        check (eng.learning().isEmpty(), "and can be cancelled");
+
+        // The pads play the S-9 pad whatever PAD SOURCE says, and the note ends.
+        f->setPadSource (MPC3060AudioProcessor::kSrcMpc);
+        pump (50);
+        const double quiet = energy (render (*f, headF, 0.3), 0.0, 0.3);
+        cmd ("s9Hit", { { "note", 38 }, { "velocity", 0.9 } });
+        const double loud = energy (render (*f, headF, 0.3), 0.0, 0.3);
+        check (loud > 1.0e-2 && quiet < loud * 1.0e-3, "a click plays S-9 pad 3 (" + std::to_string (loud) + " vs " + std::to_string (quiet) + ")");
+        check ((int) f->getSnapshot()["s9PadHits"][2] == 1, "and lights it");
+        cmd ("s9Release", {});
+        render (*f, headF, 0.1);
+        check (! eng.keyboard.isNoteOnForChannels (0xffff, 38), "the note is let go");
+
+        // Recorded on a track set to S-9, not on a 3060 track, and not without REC.
+        auto recorded = [&] (int track, const char* action)
+        {
+            cmd ("selectTrack", { { "track", track } });
+            cmd ("transport", { { "action", action } });
+            render (*f, headF, 0.2);
+            cmd ("s9Hit", { { "note", 38 }, { "velocity", 1.0 } });
+            render (*f, headF, 0.1);
+            cmd ("s9Release", {});
+            pump (150);
+            cmd ("transport", { { "action", "stop" } });
+            render (*f, headF, 0.1);
+            return (int) cmd ("state", { { "full", true } })["current"]["tracks"][track]["count"];
+        };
+        cmd ("settings", { { "countIn", false } });
+        cmd ("trackProps", { { "track", 2 }, { "program", 4 } });
+        pump (50);
+        check (recorded (2, "play") == 0, "S-9 clicks are not recorded without REC");
+        check (recorded (2, "playRec") == 1, "REC on an S-9 track takes a click on the S-9 side");
+        check (recorded (1, "playRec") == 0, "  and a 3060 track does not");
+
+        // Clear and undo. A dropped file is kept, once, and junk leaves nothing behind.
+        cmd ("s9Clear", { { "pad", 2 } });
+        check (eng.padSource (2).empty(), "CLEAR");
+        cmd ("s9Undo", {});
+        check (! eng.padSource (2).empty(), "UNDO brings the sound back");
+        f->s9DropFolder = tmp.getChildFile ("dropped");
+        juce::MemoryBlock bytes;
+        wav.loadFileAsData (bytes);
+        const auto text = juce::Base64::toBase64 (bytes.getData(), bytes.getSize());
+        check ((bool) cmd ("s9Drop", { { "pad", 7 }, { "name", "..\\my tone.wav" }, { "base64", text } })["ok"] && ! eng.padSource (7).empty(), "a dropped file loads");
+        cmd ("s9Drop", { { "pad", 8 }, { "name", "..\\my tone.wav" }, { "base64", text } });
+        check (f->s9DropFolder.getNumberOfChildFiles (juce::File::findFiles) == 1 && tmp.getNumberOfChildFiles (juce::File::findFiles) == 1, "kept once, inside its folder");
+        check (! (bool) cmd ("s9Drop", { { "pad", 9 }, { "name", "junk.wav" }, { "base64", juce::Base64::toBase64 ("not a sound", 11) } })["ok"]
+                   && ! (bool) cmd ("s9Drop", { { "pad", 9 }, { "name", "run.exe" }, { "base64", text } })["ok"]
+                   && f->s9DropFolder.getNumberOfChildFiles (juce::File::findFiles) == 1 && eng.padSource (9).empty(), "not a sound: refused, nothing left behind");
+
+        // Disks.
+        check (cmd ("s9Browse", {})["rows"].size() == 0, "no disks yet");
+        const auto akai = s9FixtureDir().getChildFile ("akai_hd.iso");
+        if (akai.existsAsFile())
+        {
+            cmd ("s9Load", { { "disk", akai.getFullPathName() } });
+            auto b = cmd ("s9Browse", {});
+            check (b["rows"].size() == 1 && b["rows"][0]["kind"].toString() == "disk", "a mounted disk is listed");
+            const auto& image = *eng.mounted().front().image;
+            const auto disk = b["rows"][0]["id"].toString();
+            b = cmd ("s9Browse", { { "disk", disk } });
+            check ((int) b["total"] == (int) (image.programs.size() + image.samples.size()) && b["rows"].size() == juce::jmin (500, (int) b["total"]), "its programs and samples");
+            const auto& first = image.samples.front();
+            b = cmd ("s9Browse", { { "disk", disk }, { "filter", first.name }, { "show", "samples" } });
+            check (b["rows"].size() >= 1 && b["rows"][0]["name"].toString().containsIgnoreCase (first.name), "found by name");
+            check (cmd ("s9Browse", { { "disk", disk }, { "filter", "zzz no such sound" } })["rows"].size() == 0, "nothing found");
+            check ((bool) cmd ("s9Audition", { { "disk", disk }, { "sample", first.id } })["ok"], "a click listens to a sample");
+            check (energy (render (*f, headF, 0.3), 0.0, 0.3) > 1.0e-4, "  and it sounds");
+            check (! (bool) cmd ("s9Audition", { { "disk", disk }, { "sample", "nothing" } })["ok"], "  an unknown one is refused");
+            check ((bool) cmd ("s9LoadFolder", { { "disk", disk }, { "sample", first.id } })["ok"] && ! eng.padSource (0).empty(), "LOAD FOLDER puts the sample's folder on the pads");
+        }
+
+        juce::MemoryBlock blobF;
+        f->getStateInformation (blobF);
+        std::unique_ptr<juce::AudioProcessor> baseG (createPluginFilter());
+        auto* g = dynamic_cast<MPC3060AudioProcessor*> (baseG.get());
+        g->setStateInformation (blobF.getData(), (int) blobF.getSize());
+        check ((int) g->getSnapshot()["face"] == 1, "the switch is saved with the project");
+        baseG.reset();
+        baseF.reset();
+        tmp.deleteRecursively();
     }
 
     // ---- v1.4.0: a disk program's zone envelopes on the 3060 pads ---------------

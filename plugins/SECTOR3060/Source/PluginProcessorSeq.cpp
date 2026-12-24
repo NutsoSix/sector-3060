@@ -1366,6 +1366,9 @@ juce::var MPC3060AudioProcessor::seqCommand (const juce::String& cmd, const juce
     if (cmd == "s9Load")
         return s9Load (a);   // SECTOR 3060: LIBRARY -> the S-9 engine
 
+    if (cmd.startsWith ("s9"))
+        return s9FaceCommand (cmd, a);   // the main page's S-9 side
+
     if (cmd == "importMidi")
     {
         juce::MemoryOutputStream decoded;

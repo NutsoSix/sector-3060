@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "BinaryData.h"
+#include "S9/S9Processor.h"
 
 #include <juce_gui_extra/juce_gui_extra.h>
 
@@ -20,6 +21,7 @@ MPC3060AudioProcessorEditor::MPC3060AudioProcessorEditor (MPC3060AudioProcessor&
 {
     auto options = juce::WebBrowserComponent::Options{}
         .withNativeIntegrationEnabled()
+        .withKeepPageLoadedWhenBrowserIsHidden()   // back from another page: as it was left, no reload
 #if JUCE_WINDOWS
         .withBackend (juce::WebBrowserComponent::Options::Backend::webview2)
         .withWinWebView2Options (
@@ -184,10 +186,14 @@ MPC3060AudioProcessorEditor::MPC3060AudioProcessorEditor (MPC3060AudioProcessor&
             {
                 const auto page = args.size() >= 1 ? args[0].toString() : juce::String ("seq");
                 const bool own = args.size() >= 2 && (bool) args[1];
-                juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MPC3060AudioProcessorEditor> (this), page, own]
+                const int s9Page = args.size() >= 3 ? (int) args[2] : -1;    // "s9": which of the engine's pages
+                juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MPC3060AudioProcessorEditor> (this), page, own, s9Page]
                 {
                     if (safe != nullptr)
-                        { if (own) safe->openOwnWindow (page); else safe->openPopWindow (page); }
+                    {
+                        if (own) safe->openOwnWindow (page); else safe->openPopWindow (page);
+                        if (page == "s9" && s9Page >= 0) safe->showS9Page (s9Page);
+                    }
                 });
                 complete ({});
             })
@@ -196,6 +202,12 @@ MPC3060AudioProcessorEditor::MPC3060AudioProcessorEditor (MPC3060AudioProcessor&
             {
                 complete (audioProcessor.seqCommand (args.size() >= 1 ? args[0].toString() : juce::String(),
                                                      args.size() >= 2 ? args[1] : juce::var()));
+            })
+        .withNativeFunction ("s9Choose",
+            [this] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion complete)
+            {
+                chooseForS9 (args.size() >= 1 ? args[0].toString() : juce::String ("disk"));
+                complete ({});
             })
         // ---- MPC groove -------------------------------------------------------
         .withNativeFunction ("getGrooveState",
@@ -435,10 +447,78 @@ void MPC3060AudioProcessorEditor::openPopWindow (const juce::String& pageIn)
     mainPages->setVisible (true);
     if (webView != nullptr)
         webView->setVisible (false);
+    if (page == "s9")
+        showS9Page (-1);      // the pad selected on the main page
+}
+
+void MPC3060AudioProcessorEditor::showS9Page (int s9Page)
+{
+    auto* w = s9Window != nullptr && s9Window->isVisible() ? s9Window.get() : nullptr;
+    if (w == nullptr)
+        if (auto it = dockedPages.find ("s9"); it != dockedPages.end())
+            w = dynamic_cast<S9Window*> (it->second.get());
+    if (w != nullptr)
+        w->showPage (s9Page, audioProcessor.getSelectedPad());    // one selected pad for both
+}
+
+/* The S-9 side of the main page: MOUNT, LOAD FOLDER and LOAD. */
+void MPC3060AudioProcessorEditor::chooseForS9 (const juce::String& what)
+{
+    if (fileChooserOpen)
+    {
+        if (fileChooser != nullptr) fileChooser->bringToFront();
+        return;
+    }
+    fileChooserOpen = true;
+    const bool disk = what == "disk", folder = what == "folder";
+    if (! lastSampleDir.isDirectory())
+        lastSampleDir = audioProcessor.getSampleDirectory();
+    fileChooser = std::make_unique<nativepopups::OwnedFileChooser> (disk ? "Mount sampler disk images" : folder ? "Folder of sounds (the first 16 load onto the S-9 pads)" : "Load a sound onto the S-9 pad",
+                                                       disk ? lastDiskDir : lastSampleDir,
+                                                       disk ? "*.iso;*.bin;*.img;*.efe;*.ede;*.eda;*.out;*.s50;*.s55;*.s33;*.w30;*.hfe;*.adg;*.adv;*.als;*.alc;*"
+                                                            : "*.wav;*.aif;*.aiff;*.flac;*.ogg");
+    const int flags = juce::FileBrowserComponent::openMode
+                    | (folder ? juce::FileBrowserComponent::canSelectDirectories : juce::FileBrowserComponent::canSelectFiles)
+                    | (disk ? juce::FileBrowserComponent::canSelectMultipleItems : 0);
+    fileChooser->launchAsync (flags, [safe = juce::Component::SafePointer<MPC3060AudioProcessorEditor> (this), disk, folder, pad = audioProcessor.getSelectedPad()] (const juce::FileChooser& chooser)
+    {
+        if (safe == nullptr)
+            return;
+        safe->fileChooserOpen = false;
+        const auto files = chooser.getResults();
+        if (files.isEmpty())
+            return;
+        if (disk)
+        {
+            safe->lastDiskDir = files[0].getParentDirectory();
+            juce::StringArray paths;
+            for (const auto& f : files) paths.add (f.getFullPathName());
+            safe->audioProcessor.s9Engine().mountAsync (paths, [safe] (int, juce::StringArray failed)
+            {
+                if (safe == nullptr) return;
+                if (auto& changed = safe->audioProcessor.s9Engine().onLibraryChanged) changed();
+                if (! failed.isEmpty()) safe->showImportError (failed.joinIntoString ("\n"));
+            });
+            return;
+        }
+        safe->lastSampleDir = folder ? files[0] : files[0].getParentDirectory();
+        auto* o = new juce::DynamicObject();
+        o->setProperty ("pad", pad);
+        o->setProperty ("path", files[0].getFullPathName());
+        const auto result = safe->audioProcessor.s9Load (juce::var (o));
+        if (auto& changed = safe->audioProcessor.s9Engine().onLibraryChanged) changed();
+        if (! (bool) result.getProperty ("ok", false))
+            safe->showImportError (result.getProperty ("error", "Could not load the sound").toString());
+    });
 }
 
 void MPC3060AudioProcessorEditor::showPads()
 {
+    // Back from the S-9 ENGINE pages: the pad chosen there stays the selected one.
+    if (mainPages != nullptr && mainPages->page() == "s9")
+        if (auto it = dockedPages.find ("s9"); it != dockedPages.end())
+            if (auto* w = dynamic_cast<S9Window*> (it->second.get()); w != nullptr && w->selectedPad() >= 0)
+                audioProcessor.selectPad (w->selectedPad());
     if (webView != nullptr)
         webView->setVisible (true);
     if (mainPages != nullptr)
