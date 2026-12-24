@@ -15,13 +15,21 @@ program under a drum kit, from the same pads, sequencer and bus.
 
 ## Download
 
-Get **SECTOR3060-1.10.0-Windows-Setup.exe** from the
+Get **SECTOR3060-1.10.1-Windows-Setup.exe** from the
 [latest release](https://github.com/NutsoSix/sector-3060/releases/latest).
 It installs the VST3 instrument, the standalone app and the manuals. The full
 source is on the same page.
 
 Requirements: Windows 10/11 x64 and the Microsoft Edge WebView2 Runtime, which
 comes with current Windows.
+
+## New in 1.10.1: disks named by their maker
+
+- **Fixed: E-mu and Kurzweil disks, and Ableton kits, were called ROLAND** in the S-9
+  ENGINE's disk browser and LIBRARY. They now say E-MU, KURZWEIL, and ABLETON. Only the
+  name was wrong: the disks loaded and played as they should.
+- The S-9 LIBRARY has a filter button and a group for each of the three. Long names are
+  no longer cut off in its FAMILY column.
 
 ## New in 1.10.0: Anvil's sound controls on the pads
 

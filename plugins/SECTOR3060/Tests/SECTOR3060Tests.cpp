@@ -2926,6 +2926,7 @@ static void testDiskImages()
         return;
 
     int images = 0, samplesOk = 0, samplesAll = 0;
+    juce::StringArray makers;
     for (const auto& prop : files->getProperties())
     {
         // Keys with '#' are per-image extras; real-disk entries name files kept elsewhere.
@@ -2940,6 +2941,13 @@ static void testDiskImages()
         if (image == nullptr)
             continue;
         ++images;
+        const auto fn = f.getFileName();
+        const juce::String maker = fn.startsWith ("akai") || fn.startsWith ("s900") ? "AKAI"
+                                 : fn.startsWith ("emu") ? "E-MU" : fn.startsWith ("krz") ? "KURZWEIL"
+                                 : fn.startsWith ("roland") ? "ROLAND" : "ENSONIQ";
+        check (disk::familyOf (*image) == maker, "disk " + fn.toStdString() + " is labelled " + maker.toStdString()
+                                                  + " (" + disk::familyOf (*image).toStdString() + ")");
+        makers.addIfNotAlreadyThere (disk::familyOf (*image));
         if (const auto* list = prop.value.getArray())
             for (const auto& e : *list)
             {
@@ -2961,6 +2969,13 @@ static void testDiskImages()
                 samplesOk += ok ? 1 : 0;
             }
     }
+    check (makers.size() == 5, "disk fixtures: all five makers labelled (" + makers.joinIntoString (", ").toStdString() + ")");
+    struct LiveKit : disk::Image
+    {
+        LiveKit() { format = "Ableton Live"; }     // as LiveImage.cpp names it
+        bool pcm (const disk::SampleInfo&, std::vector<juce::int16>&, juce::String&) const override { return false; }
+    };
+    check (disk::familyOf (LiveKit()) == "ABLETON", "an Ableton kit is labelled ABLETON");
     check (images >= 15, "disk fixtures: every image format opens (" + std::to_string (images) + ")");
     std::cout << "  disk images: " << images << " opened, " << samplesOk << "/" << samplesAll << " samples\n";
 

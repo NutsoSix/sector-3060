@@ -28,10 +28,7 @@ juce::String khz (double rate)     // 44100 -> "44.1k", 22050 -> "22.05k", 48000
     while (s.containsChar ('.') && (s.endsWithChar ('0') || s.endsWithChar ('.'))) s = s.dropLastCharacters (1);
     return s + "k";
 }
-juce::String family (const disk::Image& i)
-{
-    return i.format.startsWithIgnoreCase ("akai") ? "AKAI" : i.format.startsWithIgnoreCase ("ensoniq") ? "ENSONIQ" : "ROLAND";
-}
+juce::String family (const disk::Image& i) { return disk::familyOf (i); }
 bool hasExtension (const juce::File& f, const juce::StringArray& exts) { return exts.contains (f.getFileExtension().toLowerCase()); }
 
 void lcdText (juce::Graphics& g, const juce::String& s, juce::Rectangle<int> r, juce::Colour c, float h = 19.0f,
@@ -1012,7 +1009,9 @@ struct LibraryPage : juce::Component, juce::TableListBoxModel
         search.setTextToShowWhenEmpty ("NAME OR FOLDER", col::dim);
         search.onTextChange = [this] { rebuild(); };
         filterBar.addAndMakeVisible (search);
-        for (auto name : { "ALL", "AKAI", "ENSONIQ", "ROLAND" })
+        juce::StringArray filters { "ALL" };
+        filters.addArray (disk::families());
+        for (const auto& name : filters)
         {
             auto* b = chips.add (new juce::TextButton (name));
             b->onClick = [this, b] { familyFilter = b->getButtonText(); rebuild(); };
@@ -1039,7 +1038,7 @@ struct LibraryPage : juce::Component, juce::TableListBoxModel
 
         auto& h = rowsBox.getHeader();
         int id = 1;
-        for (auto [name, w] : { std::pair { "SAMPLE", 190 }, { "IMAGE", 150 }, { "FOLDER", 150 }, { "FAMILY", 66 },
+        for (auto [name, w] : { std::pair { "SAMPLE", 184 }, { "IMAGE", 146 }, { "FOLDER", 144 }, { "FAMILY", 82 },
                                 { "RATE", 64 }, { "LOOP", 40 }, { "KEY", 44 }, { "LENGTH", 60 } })
             h.addColumn (name, id++, w, 30, -1, juce::TableHeaderComponent::notSortable);
         h.setStretchToFitActive (true);
@@ -1099,7 +1098,7 @@ struct LibraryPage : juce::Component, juce::TableListBoxModel
     {
         crateRows.clear();
         crateRows.push_back ({ nullptr, "ALL IMAGES" });
-        for (auto fam : { "AKAI", "ENSONIQ", "ROLAND" })
+        for (const auto& fam : disk::families())
         {
             bool any = false;
             for (auto& m : sh.proc.mounted())

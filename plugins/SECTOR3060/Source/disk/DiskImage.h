@@ -117,5 +117,20 @@ extern std::function<std::unique_ptr<Image> (const juce::File&, juce::String&)> 
 std::unique_ptr<Image> open (const juce::File& file, juce::String& error);
 std::unique_ptr<Image> open (const juce::MemoryBlock& data, const juce::String& name, juce::String& error);   // tests, fuzzing
 
+// The makers the S-9 pages name, group and filter disks by, and the one an image belongs to.
+inline const juce::StringArray& families()
+{
+    static const juce::StringArray names { "AKAI", "ENSONIQ", "ROLAND", "E-MU", "KURZWEIL", "ABLETON" };
+    return names;
+}
+inline juce::String familyOf (const Image& i)
+{
+    for (const auto& name : families())
+        if (i.format.startsWithIgnoreCase (name))
+            return name;
+    jassertfalse;    // a reader for a new make: add it to families()
+    return "OTHER";
+}
+
 juce::uint64 fnv1a (const std::vector<juce::int16>& pcm);   // checksum used by the tests
 }

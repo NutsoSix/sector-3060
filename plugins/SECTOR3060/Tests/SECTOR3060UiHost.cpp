@@ -3,7 +3,7 @@
 // top-level windows this process shows. Tests/ui_files_test.mjs opens the
 // file windows and reads these lines.
 //   SECTOR3060UiHost <seconds>      stdin: "close" = cancel open dialogs, "quit" = close the editor,
-//   "click <text>" = press that button, "drop <file>" = drop a file on the editor
+//   "click <text>" = press that button, "clicklast <text>" = the last one with that text, "drop <file>" = drop a file on the editor
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <windows.h>
@@ -35,6 +35,16 @@ juce::Button* findButton (juce::Component& c, const juce::String& text)
     for (auto* child : c.getChildren())
         if (auto* b = findButton (*child, text)) return b;
     return nullptr;
+}
+
+juce::Button* findLastButton (juce::Component& c, const juce::String& text)
+{
+    juce::Button* found = nullptr;
+    if (auto* b = dynamic_cast<juce::Button*> (&c))
+        if (b->isShowing() && b->getButtonText() == text) found = b;
+    for (auto* child : c.getChildren())
+        if (auto* b = findLastButton (*child, text)) found = b;
+    return found;
 }
 
 void saveWindow (juce::Component& c, const juce::String& file)
@@ -132,6 +142,11 @@ int main (int argc, char** argv)
             if (l.starts_with ("click ")) juce::MessageManager::callAsync ([t = juce::String (l.substr (6)).trim()]
             {
                 if (auto* b = editor != nullptr ? findButton (*editor, t) : nullptr) b->triggerClick();
+                else std::printf ("no button %s\n", t.toRawUTF8());
+            });
+            if (l.starts_with ("clicklast ")) juce::MessageManager::callAsync ([t = juce::String (l.substr (10)).trim()]
+            {
+                if (auto* b = editor != nullptr ? findLastButton (*editor, t) : nullptr) b->triggerClick();
                 else std::printf ("no button %s\n", t.toRawUTF8());
             });
             if (l.starts_with ("drop ")) juce::MessageManager::callAsync ([f = juce::String (l.substr (5)).trim()]
