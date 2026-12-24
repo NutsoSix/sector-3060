@@ -1788,6 +1788,10 @@ public:
 // per velocity level); entry i is key 12 + (base + i * cents) / 100 (hardware-confirmed by mpc2emu).
 // Program: tagged segments to a 0 tag; LYR (0x09) keys +3 / +4, velocity marks +5, stereo 0x20 at +8; CAL
 // (0x40) keymap +11.
+// Macro (.MAC, object 0x6423): the banks to load together, in order. Entries from the body: length (0 ends),
+// first id (+6), mode (+8), object count (+10), the objects' offset from +12 (0: the whole file), name (+14), path
+// (+30). Programs-only banks take their keymaps from the banks loaded before them, renumbered to the lowest free
+// ids (Synthscapes: its load lists agree with the programs it holds twice).
 // Amp envelope: the layer's ENV segment (kurz_reader.amp_env), unless ENC says Natural (then the keys pad's ENV).
 // F4 AMP (0x53): Adjust (+1, dB) added to the level; VelTrk (+4, dB) the zone's own velocity response (Zone::ownVel);
 // pan (+14 high nibble, -7..+7) on mono samples (on stereo ones it routes the channels).
@@ -1808,9 +1812,10 @@ public:
         juce::String path; int index = 0;
         std::vector<unsigned> clusters; size_t base = 0, size = 0, pool = 0;    // base: where a bank in one piece starts
         std::map<int, Smp> samples; std::map<int, Km> keymaps; std::vector<Prog> progs;
+        std::map<int, std::pair<size_t, int>> outside;      // keymap id -> the bank supplying it, its id there (macros)
     };
     struct Rec { size_t bank; long long start; };
-    std::vector<Bank> banks;
+    std::vector<Bank> banks, macros;        // macros: .MAC files, only their bytes used
     std::vector<Rec> recs;
     bool linear = false, fat12 = false;     // linear: banks in one piece (a bare bank, an ISO 9660 CD)
     size_t cb = 0, dataAt = 0, fatAt = 0, fatBytes = 0, rootAt = 0, rootBytes = 0;
@@ -1899,7 +1904,7 @@ public:
             else
             {
                 const auto up = ext.toUpperCase();
-                if ((up == "KRZ" || up == "K25" || up == "K26") && size >= 36)
+                if ((up == "KRZ" || up == "K25" || up == "K26" || up == "MAC") && size >= 36)
                 {
                     Bank b; b.path = path + name; b.size = size; b.clusters = { c };
                     found.push_back (std::move (b));
@@ -1956,10 +1961,11 @@ public:
             name = name.upToFirstOccurrenceOf (";", false, false);
             if (flags & 2) { walkIso (start, size, path + name + "/", seen, depth + 1); continue; }
             const auto ext = name.fromLastOccurrenceOf (".", false, false).toUpperCase();
-            if ((ext != "KRZ" && ext != "K25" && ext != "K26") || size < 36) continue;
+            if ((ext != "KRZ" && ext != "K25" && ext != "K26" && ext != "MAC") || size < 36) continue;
             if (! bytes.has (start, size)) { notes.add (path + name + ": outside the image"); continue; }
             if (std::memcmp (bytes.p + start, "PRAM", 4) != 0) { notes.add (path + name + ": not a PRAM bank"); continue; }
             Bank b; b.path = path + name; b.base = start; b.size = size; b.index = (int) banks.size() + 1;
+            if (ext == "MAC") { macros.push_back (std::move (b)); continue; }
             banks.push_back (std::move (b));
             readBank (banks.size() - 1);
         }
@@ -2028,6 +2034,7 @@ public:
             for (auto c : b.clusters) ok = ok && bytes.has (dataAt + (size_t) (c - 2) * cb, cb);
             if (! ok) { notes.add (b.path + ": clusters missing"); continue; }
             if (b8 (b, 0) != 'P' || b8 (b, 1) != 'R' || b8 (b, 2) != 'A' || b8 (b, 3) != 'M') { notes.add (b.path + ": not a PRAM bank"); continue; }
+            if (b.path.endsWithIgnoreCase (".MAC")) { macros.push_back (std::move (b)); continue; }
             b.index = (int) banks.size() + 1;
             banks.push_back (std::move (b));
             readBank (banks.size() - 1);
@@ -2036,8 +2043,87 @@ public:
         return finish();
     }
 
+    struct Load { size_t bank; int first; bool whole; std::vector<int> keymaps; };
+
+    // The banks a macro loads, in order; empty when one of them is not on this disc.
+    std::vector<Load> macroLoads (const Bank& m) const
+    {
+        std::vector<Load> out;
+        for (size_t o = 32; o + 10 <= m.size;)
+        {
+            const auto len = (juce::int32) be32 (m, o);
+            if (len >= 0) break;
+            const size_t end = o + (size_t) (-(juce::int64) len);
+            if (end > m.size || -(juce::int64) len < 12) break;
+            if (be16 (m, o + 4) == 0x6423)
+                for (size_t q = o + 8 + be16 (m, o + 8); q + 32 <= end;)
+                {
+                    const size_t el = be16 (m, q);
+                    if (el < 32 || q + el > end) break;
+                    juce::String name, dir;
+                    for (size_t i = 0; i < 16; ++i) { const auto c = b8 (m, q + 14 + i); if (c == 0) break; name += (juce::juce_wchar) c; }
+                    for (size_t i = 30; i < el; ++i) { const auto c = b8 (m, q + i); if (c == 0) break; dir += (juce::juce_wchar) c; }
+                    const auto path = (dir.replaceCharacter ('\\', '/') + "/" + name).replace ("//", "/").trimCharactersAtStart ("/");
+                    Load l { banks.size(), (int) be16 (m, q + 6), be16 (m, q + 12) == 0, {} };
+                    for (size_t i = 0; i < banks.size(); ++i)
+                        if (banks[i].path.equalsIgnoreCase (path)) { l.bank = i; break; }
+                    if (l.bank == banks.size()) return {};
+                    const size_t list = q + 12 + be16 (m, q + 12), count = be16 (m, q + 10);
+                    if (! l.whole)
+                        for (size_t i = 0; i < count && list + 2 * i + 2 <= q + el; ++i)
+                            if (const auto h = be16 (m, list + 2 * i); h >> 10 == 37) l.keymaps.push_back ((int) (h & 0x3FF));
+                    out.push_back (std::move (l));
+                    q += el;
+                }
+            o = end;
+        }
+        return out;
+    }
+
+    // Finds the keymaps a bank's programs take from other banks, through the macros that load it. A macro that lists
+    // only some of a bank's objects can fall short of the ids the programs use (saved with the whole bank loaded):
+    // then every keymap of its banks is counted.
+    void linkBanks()
+    {
+        using Map = std::map<int, std::pair<size_t, int>>;
+        std::vector<std::vector<Load>> lists;
+        for (const auto& m : macros) lists.push_back (macroLoads (m));
+        for (size_t bi = 0; bi < banks.size(); ++bi)
+        {
+            auto& b = banks[bi];
+            std::set<int> need;                                                // 200-799: ids of loaded objects, not ROM ones
+            for (const auto& p : b.progs)
+                for (const auto& l : p.layers)
+                    if (l.keymap >= 200 && l.keymap < 800 && b.keymaps.count (l.keymap) == 0) need.insert (l.keymap);
+            size_t best = 0;
+            for (const bool all : { false, true })
+                for (const auto& list : lists)
+                {
+                    if (need.empty() || best == need.size()) break;
+                    Map memory;
+                    bool loaded = false;
+                    for (const auto& l : list)
+                    {
+                        if (l.bank == bi) { loaded = true; break; }
+                        std::vector<int> ids = l.keymaps;
+                        if (l.whole || all) { ids.clear(); for (const auto& [id, km] : banks[l.bank].keymaps) ids.push_back (id); }
+                        for (const int id : ids)
+                        {
+                            int to = l.first;
+                            while (memory.count (to) != 0) ++to;
+                            memory[to] = { l.bank, id };
+                        }
+                    }
+                    if (! loaded) continue;
+                    const auto met = (size_t) std::count_if (need.begin(), need.end(), [&] (int id) { return memory.count (id) != 0; });
+                    if (met > best) { best = met; b.outside = std::move (memory); }
+                }
+        }
+    }
+
     bool finish()
     {
+        linkBanks();
         for (size_t bi = 0; bi < banks.size(); ++bi) addSamples (bi);
         for (size_t bi = 0; bi < banks.size(); ++bi) addPrograms (bi);
         notes.add ("Kurzweil programs: ROM samples and keymaps, the DSP algorithms (filters), natural envelopes and LFOs are not played; "
@@ -2288,8 +2374,14 @@ public:
             std::set<juce::String> why;
             for (auto& ly : pr.layers)
             {
-                const auto kmIt = b.keymaps.find (ly.keymap);
-                if (kmIt == b.keymaps.end()) { why.insert ("layers using keymaps not on the disc (ROM) left out"); continue; }
+                const Bank* from = &b;
+                auto kmIt = b.keymaps.find (ly.keymap);
+                if (const auto o = b.outside.find (ly.keymap); kmIt == b.keymaps.end() && o != b.outside.end())
+                {
+                    from = &banks[o->second.first];
+                    kmIt = from->keymaps.find (o->second.second);
+                }
+                if (kmIt == from->keymaps.end()) { why.insert ("layers using keymaps not on the disc (ROM) left out"); continue; }
                 const auto& km = kmIt->second;
                 if (km.cents == 0) continue;
                 std::optional<Env> env;
@@ -2318,13 +2410,13 @@ public:
                         const double x = ((key - 12) * 100.0 - km.base) / km.cents;
                         const int i = (int) std::floor (x + 0.5);
                         std::optional<Entry> e;
-                        if (i >= 0 && i <= km.last) e = entry (b, km, g.tab, i);
+                        if (i >= 0 && i <= km.last) e = entry (*from, km, g.tab, i);
                         struct Z { juce::String id; int root, tune; double db; float pan; };
                         std::optional<Z> z;
                         if (e && e->sid != 0)
                         {
-                            const auto sIt = b.samples.find (e->sid);
-                            if (sIt == b.samples.end()) why.insert ("samples not on the disc (ROM or another bank) left out");
+                            const auto sIt = from->samples.find (e->sid);
+                            if (sIt == from->samples.end()) why.insert ("samples not on the disc (ROM or another bank) left out");
                             else
                             {
                                 const auto& s = sIt->second;
@@ -2334,7 +2426,7 @@ public:
                                     const auto& h = s.heads[k];
                                     // the pair only when both channels play (addSamples makes it then); else the left alone
                                     const bool pair = s.stereo && ly.stereo && s.heads.size() > 1 && playable (s.heads[1]);
-                                    z = Z { sampleId (b, s, k, 'L') + (pair ? "|" : ""), h.root, e->tune, (h.vol + e->vol) * 0.5,
+                                    z = Z { sampleId (*from, s, k, 'L') + (pair ? "|" : ""), h.root, e->tune, (h.vol + e->vol) * 0.5,
                                             s.stereo ? 0.0f : (float) ly.pan / 7.0f };
                                 }
                             }

@@ -110,6 +110,22 @@ public:
             content->setBounds (r);
     }
 
+    // The main window's drawing: JUCE's Direct2D renderer can turn black inside a DAW (a page then shows as a
+    // black box), so while a page is up the window draws with the software renderer, as the own windows do.
+    // The host makes a new window whenever it shows the plugin again, hence both callbacks.
+    void visibilityChanged() override { useSoftwareRenderer(); }
+    void parentHierarchyChanged() override { useSoftwareRenderer(); }
+
+    void useSoftwareRenderer()
+    {
+        if (! isVisible()) return;
+        if (auto* peer = getPeer())
+            if (const int software = peer->getAvailableRenderingEngines().indexOf ("Software Renderer");
+                software >= 0 && peer->getCurrentRenderingEngine() != software)
+                peer->setCurrentRenderingEngine (software);
+        repaint();
+    }
+
     static constexpr int kBar = 32;
 
 private:

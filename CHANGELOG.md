@@ -3,6 +3,15 @@
 SECTOR 3060 is MPC 3060 (v1.6.0) and SECTOR-9 (v0.3.1, commit 81f2776) in one
 plugin. The MPC 3060 history below is kept as it was.
 
+## 1.10.3 — black pages fixed, more Kurzweil programs
+
+- **Fixed: the S-9 ENGINE and REF SYS pages could turn into a black box inside a DAW.** They are now
+  drawn the way their own windows always were.
+- **New: Kurzweil programs that play sounds from other banks on the disc.** They are
+  matched through the disc's own load lists (.MAC files), as on a K2000 / K2500.
+- Programs in a bank that no load list names are still left out, and so are the
+  K2000's built-in (ROM) sounds.
+
 ## 1.10.2 — more Kurzweil discs open
 
 - **Fixed: some Kurzweil CDs gave an error when mounted.** Two more layouts are read, as

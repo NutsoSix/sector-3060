@@ -35,6 +35,7 @@ const chips = JSON.parse(await js(main, `JSON.stringify([...document.querySelect
 
 await chip('seqwin-chip'); check(await until(() => ready('seq')), 'SEQ opens the sequencer page'); await sleep(400);
 check(windows() === 0, 'in the main window, no new one');
+check(await until(() => last.includes('draw=SoftwareRenderer'), 3000), 'drawn without Direct2D, which can turn black in a DAW');
 await shot('seq');
 say('click PROGRAM'); check(await until(() => ready('program')) && windows() === 0, 'the PROGRAM tab');
 say('click ANVIL'); check(await until(() => ready('anvil')) && windows() === 0, 'the ANVIL tab');

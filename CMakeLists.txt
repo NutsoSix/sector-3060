@@ -1,11 +1,11 @@
-# SECTOR 3060 1.10.2 - standalone source build (VST3 + Standalone, Windows).
+# SECTOR 3060 1.10.3 - standalone source build (VST3 + Standalone, Windows).
 # Licensed under the GNU AGPLv3 (see LICENSE).
 #
 # Dependency (not included, see BUILD.md):
 #   _tools/JUCE                   JUCE 9.0.1        https://github.com/juce-framework/JUCE
 # Included: _tools/NeuralAmpModelerCore (MIT, with Eigen + nlohmann/json).
 cmake_minimum_required(VERSION 3.22)
-project(SECTOR3060 VERSION 1.10.2 LANGUAGES C CXX)
+project(SECTOR3060 VERSION 1.10.3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

@@ -3071,6 +3071,100 @@ static void testDiskImages()
                        what + ": same samples and programs as the bank alone");
             }
         }
+        // Programs-only banks: a macro (.MAC) says which banks' keymaps their ids stand for.
+        {
+            using Bytes8 = std::vector<juce::uint8>;
+            auto be = [] (Bytes8& v, unsigned x, int n) { for (int k = n; --k >= 0;) v.push_back ((juce::uint8) (x >> (8 * k))); };
+            auto object = [&] (unsigned hash, const char* name, const Bytes8& body)
+            {
+                Bytes8 o, nm (name, name + std::strlen (name) + 1);
+                if (nm.size() % 2) nm.push_back (0);
+                be (o, (unsigned) -(int) (10 + nm.size() + body.size()), 4); be (o, hash, 2);
+                be (o, (unsigned) (10 + nm.size() + body.size()), 2); be (o, (unsigned) (2 + nm.size()), 2);
+                o.insert (o.end(), nm.begin(), nm.end()); o.insert (o.end(), body.begin(), body.end());
+                return o;
+            };
+            auto file = [&] (const std::vector<Bytes8>& objects)
+            {
+                Bytes8 all;
+                for (auto& o : objects) all.insert (all.end(), o.begin(), o.end());
+                be (all, 0, 4);
+                Bytes8 f { 'P', 'R', 'A', 'M' };
+                be (f, (unsigned) (32 + all.size()), 4); f.resize (32);
+                f.insert (f.end(), all.begin(), all.end());
+                return f;
+            };
+            auto program = [&] (int id, const char* name, int keymap)
+            {
+                Bytes8 b (1 + 15 + 1 + 31 + 2);
+                b[0] = 0x09; b[5] = 127;                                        // LYR: keys 0-127, every velocity
+                b[16] = 0x40; b[16 + 12] = (juce::uint8) (keymap >> 8); b[16 + 13] = (juce::uint8) keymap;
+                return object (0x8000u | 36u << 10 | (unsigned) id, name, b);
+            };
+            auto load = [&] (Bytes8& m, const char* dir, const char* name, std::vector<int> maps)
+            {
+                Bytes8 e; const auto pathLen = (std::strlen (dir) + 2) & ~(size_t) 1;
+                be (e, (unsigned) (30 + pathLen + 2 * maps.size()), 2); be (e, 9, 2); be (e, 0, 2); be (e, 200, 2); be (e, 2, 2);
+                be (e, (unsigned) maps.size(), 2); be (e, maps.empty() ? 0u : (unsigned) (18 + pathLen), 2);
+                Bytes8 nm (name, name + std::strlen (name)); nm.resize (16); e.insert (e.end(), nm.begin(), nm.end());
+                Bytes8 pt (dir, dir + std::strlen (dir)); pt.resize (pathLen); e.insert (e.end(), pt.begin(), pt.end());
+                for (int k : maps) be (e, 37u << 10 | (unsigned) k, 2);
+                m.insert (m.end(), e.begin(), e.end());
+            };
+            auto macro = [&] (std::vector<int> maps, const char* programs)
+            {
+                Bytes8 m;
+                load (m, "\\", "DEMO.KRZ", maps); load (m, "\\", programs, {}); be (m, 0, 2);
+                return file ({ object (0x6423, "Macro", m) });
+            };
+            juce::MemoryBlock demo;
+            dir.getChildFile ("krz_demo.krz").loadFileAsData (demo);
+            const auto* dp = (const juce::uint8*) demo.getData();
+            // The demo bank holds keymaps 100-103. LISTED: its macro takes 100 and 102, so they are 200 and 201.
+            // WHOLE: its macro lists 100 alone, but the programs use 202: every keymap counted, 202 is 102.
+            const std::vector<std::pair<juce::String, Bytes8>> files {
+                { "DEMO.KRZ;1", Bytes8 (dp, dp + demo.getSize()) },
+                { "LISTED.KRZ;1", file ({ program (200, "Uses 100", 200), program (201, "Uses 102", 201), program (202, "Rom", 5) }) },
+                { "LISTED.MAC;1", macro ({ 100, 102 }, "LISTED.KRZ") },
+                { "WHOLE.KRZ;1", file ({ program (200, "Whole 100", 200), program (201, "Whole 101", 201), program (202, "Whole 102", 202) }) },
+                { "WHOLE.MAC;1", macro ({ 100 }, "WHOLE.KRZ") },
+                { "ALONE.KRZ;1", file ({ program (200, "Alone", 200) }) } };
+            size_t sector = 19;
+            std::vector<size_t> at;
+            for (auto& f : files) { at.push_back (sector); sector += (f.second.size() + 2047) / 2048; }
+            juce::MemoryBlock iso (sector * 2048, true);
+            auto* d = (juce::uint8*) iso.getData();
+            auto* v = d + 16 * 2048;
+            v[0] = 1; std::memcpy (v + 1, "CD001", 5); v[129] = 8; v[156 + 2] = 18; v[156 + 11] = 8;
+            auto* r = d + 18 * 2048;
+            for (size_t i = 0; i < files.size(); ++i)
+            {
+                const auto& [name, data] = files[i];
+                const auto len = (33 + (size_t) name.length() + 1) & ~(size_t) 1;
+                r[0] = (juce::uint8) len; r[32] = (juce::uint8) name.length();
+                for (int k = 0; k < 4; ++k) { r[2 + k] = (juce::uint8) (at[i] >> (8 * k)); r[10 + k] = (juce::uint8) (data.size() >> (8 * k)); }
+                for (int k = 0; k < name.length(); ++k) r[33 + k] = (juce::uint8) name[k];
+                std::memcpy (d + at[i] * 2048, data.data(), data.size());
+                r += len;
+            }
+            const juce::TemporaryFile tmp (".iso");
+            tmp.getFile().replaceWithData (iso.getData(), iso.getSize());
+            auto cd = disk::open (tmp.getFile(), e2);
+            check (cd != nullptr, "Kurzweil macros: the disc opens " + e2.toStdString());
+            auto ids = [&] (const char* name)
+            {
+                juce::StringArray s;
+                if (cd != nullptr)
+                    for (auto& p : cd->programs)
+                        if (p.name == name) for (auto& z : p.zones) if (cd->find (z.sampleId) != nullptr) s.addIfNotAlreadyThere (z.sampleId.upToFirstOccurrenceOf (".", false, false));
+                return s.joinIntoString (" ").toStdString();
+            };
+            check (ids ("Uses 100") == "1/200 1/201L", "Kurzweil macros: the first keymap loaded is 200 (" + ids ("Uses 100") + ")");
+            check (ids ("Uses 102") == "1/200", "Kurzweil macros: a keymap the list skips takes no number (" + ids ("Uses 102") + ")");
+            check (ids ("Whole 100") == "1/200 1/201L" && ids ("Whole 101") == "1/202" && ids ("Whole 102") == "1/200", "Kurzweil macros: a list that falls short counts the whole bank ("
+                   + ids ("Whole 100") + ", " + ids ("Whole 101") + ", " + ids ("Whole 102") + ")");
+            check (ids ("Rom").empty() && ids ("Alone").empty(), "Kurzweil macros: ROM sounds, and a bank no macro loads, are not guessed");
+        }
         // A partition table pointing past the end is refused, not read.
         h[446 + 11] = 0x7F;
         const juce::TemporaryFile tmp (".img");
@@ -3101,6 +3195,19 @@ static void testDiskImages()
             std::cout << "  SECTOR3060_DISK: " << image->format << ", " << image->programs.size() << " programs, " << good << "/"
                       << image->samples.size() << " samples load, " << silent << " silent, " << lost << " zones without a sample\n";
             for (const auto& n : image->notes) std::cout << "    note: " << n << "\n";
+            // Banks whose programs play other banks' samples (Kurzweil macros).
+            std::map<juce::String, std::pair<int, juce::StringArray>> links;
+            for (const auto& p : image->programs)
+            {
+                juce::StringArray others;
+                for (const auto& z : p.zones)
+                    if (const auto* s = image->find (z.sampleId); s != nullptr && s->folder != p.folder) others.addIfNotAlreadyThere (s->folder);
+                if (others.isEmpty() || ! image->format.startsWith ("Kurzweil")) continue;
+                ++links[p.folder].first;
+                links[p.folder].second.addArray (others);
+                links[p.folder].second.removeDuplicates (false);
+            }
+            for (const auto& [bank, l] : links) std::cout << "    " << bank << ": " << l.first << " programs from " << l.second.joinIntoString (", ") << "\n";
             check (good == (int) image->samples.size() && good > 0, "SECTOR3060_DISK: every sample loads " + firstBad.toStdString());
         }
     }

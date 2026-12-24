@@ -99,7 +99,9 @@ struct Probe : juce::Timer
 
     void timerCallback() override
     {
-        std::printf ("modal=%d hostEnabled=%d", juce::Component::getNumCurrentlyModalComponents(), ::IsWindowEnabled (host) ? 1 : 0);
+        auto* peer = editor != nullptr ? editor->getPeer() : nullptr;
+        std::printf ("modal=%d hostEnabled=%d draw=%s", juce::Component::getNumCurrentlyModalComponents(), ::IsWindowEnabled (host) ? 1 : 0,
+                     peer != nullptr ? peer->getAvailableRenderingEngines()[peer->getCurrentRenderingEngine()].removeCharacters (" ").toRawUTF8() : "none");
         ::EnumWindows (each, reinterpret_cast<LPARAM> (this));
         std::printf ("\n"); std::fflush (stdout);
         if (--ticksLeft <= 0 || quit) juce::MessageManager::getInstance()->stopDispatchLoop();
