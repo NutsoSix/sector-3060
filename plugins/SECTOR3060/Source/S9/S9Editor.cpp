@@ -451,8 +451,8 @@ struct PadWave : Panel
         locateB.setTooltip ("Pick a folder: every missing file is searched for there (and in its subfolders) by name");
         locateB.onClick = [this] { locate (sh, chooser); };
         wave.emptyText = "EMPTY PAD - DRAG A SAMPLE ONTO A PAD BELOW";
-        playB.onClick = [this] { sh.proc.keyboard.noteOn (1, Sector9Processor::firstNote + sh.pad, 0.9f);
-                                 juce::Timer::callAfterDelay (1500, [this] { sh.proc.keyboard.noteOff (1, Sector9Processor::firstNote + sh.pad, 0.0f); }); };
+        playB.onClick = [this] { sh.proc.hitPad (sh.pad, 0.9f);
+                                 juce::Timer::callAfterDelay (1500, [this] { sh.proc.hitPad (sh.pad, 0.0f); }); };
         clearB.onClick = [this] { sh.proc.clearPad (sh.pad); sh.notify(); };
         loopB.setTooltip ("Loop type: forward, alternate (ping-pong), loop until release, or off");
         loopB.onClick = [this] { chooseLoop(); };
@@ -739,12 +739,12 @@ struct Pad : juce::Component, juce::DragAndDropTarget, juce::FileDragAndDropTarg
     void mouseDown (const juce::MouseEvent&) override
     {
         sh.pad = index; sh.notify();
-        sh.proc.keyboard.noteOn (1, Sector9Processor::firstNote + index, 0.9f);
+        sh.proc.hitPad (index, 0.9f);
         held = true;
     }
     void mouseUp (const juce::MouseEvent&) override
     {
-        if (held) sh.proc.keyboard.noteOff (1, Sector9Processor::firstNote + index, 0.0f);
+        if (held) sh.proc.hitPad (index, 0.0f);
         held = false;
     }
     bool isInterestedInDragSource (const SourceDetails& d) override { return d.description.toString().startsWith (dragPrefix); }

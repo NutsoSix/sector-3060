@@ -29,6 +29,7 @@
 
 class Sector9Processor;
 class S9ForwardParam;
+struct S9Source;
 
 class MPC3060AudioProcessor : public juce::AudioProcessor,
                               private juce::Timer
@@ -165,6 +166,20 @@ public:
         kSrcMpcKeys,      // MPC pads on 36-99, S-9 keys on every other note
         kNumPadSources
     };
+    /* One sound per pad (PluginProcessorOnePad.cpp): the MPC and S-9 pads are the same pads.
+       False only for an older project that used the S-9's own pads, until MERGE. */
+    std::atomic<bool> onePad { false };
+    enum { kKeysProgram = -1, kKeysOff = -2 };       // else a pad of the active program, 0..63
+    std::atomic<int> keysFrom { kKeysProgram };      // what the keys (and the pads set to KEY) play
+    juce::var onePadCommand (const juce::String& cmd, const juce::var& args);
+    juce::var mergeOnePad();
+    void setOnePad (bool on);                        // off: the pads apart, as in an older project
+    void syncOnePad();                               // padN parameters <-> the bank on screen
+    void viewOnePad (int pad);
+    bool dacBusy() const;                            // a sound is being rendered through the S-9's DAC
+    float programStripValue (const juce::String& id) const;
+    void addOnePadSnapshot (juce::DynamicObject& root) const;
+
     static const char* padSourceName (int source);
     int  getPadSource() const noexcept { return padSource.load (std::memory_order_relaxed); }
     void setPadSource (int source);              // message thread: also sets the S-9 mode
@@ -173,6 +188,43 @@ public:
     void addPadSourceSnapshot (juce::DynamicObject& root);   // message thread: getSnapshot's PAD SOURCE fields
 
 private:
+    struct OneState;
+    std::shared_ptr<OneState> one;
+    bool lastS9SetOk = true;                         // message thread: the last sound put on a pad from the S-9's side
+    void createOnePad();
+    void keepForUndo (const juce::String& what, const std::vector<int>& slots, int group = 0);
+    bool undoOnePad();
+    void afterOnePadChange();
+    static void adoptLoop (mpc::PadSnapshot& ps, int start, int end, int type, int dwell, int root);
+    bool installS9Source (int slot, const S9Source& source, std::function<void (mpc::PadSnapshot&)> adjust = nullptr);
+    void padSetFromS9 (int pad, const S9Source& source);
+    void serviceDac();
+    void addOneToTrigger (int slot, const mpc::PadSnapshot& ps, mpc::VoiceTrigger& t, int key) const;
+    float oneRandom() noexcept;
+    void addModStart (int slot, mpc::VoiceTrigger& t, float rnd, float held) noexcept;
+    void limitDacVoices (const mpc::PadSnapshot& ps) noexcept;
+    void controlVoices (int at, int len) noexcept;
+    void beginOneBlock (double bpm, bool hasPosition, double ppq, double bar) noexcept;
+    void endOneBlock (int numSamples) noexcept;
+    int  keysSlot() const noexcept;
+    bool padNeedsRelease (int slot) const noexcept;
+    void playKey (int64_t time, int note, float velocity, bool on, bool fromSeq) noexcept;
+    bool routeToKeys (const juce::MidiMessage& msg, int offset, float velocity, bool& toPads) noexcept;
+    bool padAsKey (int slot, float velocity, bool on, int at, int varType, float varValue) noexcept;
+    void uiPadPressed (int slot, int64_t at) noexcept;
+    void uiPadReleased() noexcept;
+    void takeS9PageNotes (int64_t nextBlock) noexcept;
+    void notePadHit (int slot) noexcept;
+    juce::String oneModText (int slot) const;
+    void setOneModText (int slot, const juce::String& text);
+    void saveOnePad (juce::ValueTree& tree);
+    void loadOnePad (const juce::ValueTree& tree);
+    void finishOnePadLoad (const juce::ValueTree& tree);
+    void addOnePadState (juce::DynamicObject& o, int slot) const;
+    static void readOnePadState (const juce::var& state, mpc::PadSnapshot& ps);
+    int  uiUpAfter = -1;                             // audio thread: the mouse went up after this many clicks
+    std::vector<float> pastL, pastR;                 // pads past the MPC's bus
+
     void createS9Engine();
     void destroyS9Engine();
     void prepareS9 (double sampleRate, int blockSize);
@@ -220,17 +272,18 @@ private:
         int     varType = -1; // 16 LEVELS variation
         float   varValue = 0.0f;
         bool    fromSeq = false;
+        int     key = -1;     // >= 0: a key of KEYS
     };
 
     void scheduleNote (int64_t time, int slot, float velocity, bool on,
-                       int varType = -1, float varValue = 0.0f, bool fromSeq = false);
+                       int varType = -1, float varValue = 0.0f, bool fromSeq = false, int key = -1);
     void makeTrigger (int slot, int pad, float velocity, mpc::VoiceTrigger& t,
-                      int varType = -1, float varValue = 0.0f) const;
+                      int varType = -1, float varValue = 0.0f, int key = -1) const;
     juce::File renderSlotToWav (int slot, const juce::File& dir) const;
     juce::var importSampleToSlot (int slot, const juce::File& file);
     struct UiEvent
     {
-        int   type = 0;  // 0 trigger, 1 select pad, 2 bank, 3 panic, 4 program-pad hit
+        int   type = 0;  // 0 trigger, 1 select pad, 2 bank, 3 panic, 4 program-pad hit, 5 the mouse let go of a pad
         int   pad = 0;
         int   step = 0;
         float velocity = 0.0f;
@@ -242,12 +295,18 @@ private:
     void pushEvent (const UiEvent& e);
     void drainEvents();
 
-    void triggerVoice (int slot, float velocity, int varType = -1, float varValue = 0.0f);
+    void triggerVoice (int slot, float velocity, int varType = -1, float varValue = 0.0f, int key = -1);
 
     // ---- CLASSIC SEQ internals (PluginProcessorSeq.cpp) ---------------------
     void timerCallback() override;
     void publishModel();
-    template <typename Fn> void editModel (Fn&& fn, bool undoable = true);
+    template <typename Fn> void editModel (Fn&& fn, bool undoable = true)
+    {
+        if (undoable)
+            pushUndo();
+        fn (model);
+        publishModel();
+    }
     void pushUndo();
     juce::var seqStateJson (bool full) const;
     juce::var programStateJson (int program) const;
@@ -271,12 +330,13 @@ private:
     juce::var makePadStateJson (int slot) const;
 
     std::unique_ptr<mpc::SampleData> loadSampleFile (const juce::File& file,
-                                                     juce::String& error);
+                                                     juce::String& error, bool stereo = false);
     void installSampleAsync (int slot, const juce::File& file,
                              const juce::String& displayName,
                              const juce::String& libraryRef,
                              std::function<void (mpc::PadSnapshot&)> adjust = nullptr,
-                             std::function<void (const mpc::SampleData*)> installed = nullptr);
+                             std::function<void (const mpc::SampleData*)> installed = nullptr,
+                             bool restoring = false);     // a project or program: the pad's settings are already there
 public:
     static std::vector<juce::File> resolveAbletonRefs (const std::vector<mpc::AbletonSampleRef>& refs,
                                                        const juce::Array<juce::File>& extraRoots = {});

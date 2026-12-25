@@ -1142,6 +1142,15 @@ body {
 
 .s9-only.apc-chip { font-size: .4375rem; letter-spacing: .04em; white-space: nowrap; overflow: hidden; }
 .s9-only.apc-chip:disabled { opacity: .4; cursor: default; }
+
+/* one sound per pad: the merged look, and what it takes away */
+.apc-plate:not(.is-one) .one-only { display: none !important; }
+.is-one #s9-waveform, .is-one #s9-load, .is-one #s9-keyspad, .is-one #s9-out, .is-one #s9-choke, .is-one #s9-knob-half, .is-one #one-merge,
+.is-one [id^="ctl-padsrc-"]:not(#ctl-padsrc-title) { display: none !important; }
+#one-merge { border-color: var(--accent); color: var(--accent); }
+.one-group { display: flex; align-items: center; justify-content: center; border-bottom: 1px solid #39414B; color: var(--ink-2); font: 700 .4375rem var(--font-ui); letter-spacing: .12em; pointer-events: none; }
+.edit-keys .s9-knob:not(#s9-knob-drive):not(#s9-knob-output) .apc-ctl-label { color: var(--accent); }
+.is-one.wave-tall #one-key { visibility: hidden; pointer-events: none; }
 .s9-knob.is-learning .apc-ctl-label { color: var(--accent-2); }
 #s9-title { justify-content: flex-start; align-items: center; font-size: .4375rem; font-weight: 700; }
 #s9-status { justify-content: flex-start; align-items: center; font-size: .4375rem; }
@@ -2662,6 +2671,7 @@ window.__juce__.invoke = function (name) {
   function applySnapshot(snap) {
     state.snapshot = snap;
     if (typeof snap.padSource === "number") snap.padSource = heldOr("padSource", snap.padSource);
+    paintOne(snap);
 
     state.bank = typeof snap.bank === "number" ? snap.bank : 0;
     var padBefore = state.selectedPad;
@@ -2726,6 +2736,8 @@ window.__juce__.invoke = function (name) {
     "MPC PADS ON 36–99 · S-9 KEYS ON ALL OTHER NOTES"
   ];
   var NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+  function noteName(n) { return NOTE_NAMES[n % 12] + (Math.floor(n / 12) - 2); }
 
   function padSourceOf(snap) {
     return snap && typeof snap.padSource === "number" ? snap.padSource : 0;
@@ -2794,6 +2806,10 @@ window.__juce__.invoke = function (name) {
 
   /* The sound the pad also holds in the other engine, for its second line. */
   function otherSound(snap, pad, showsS9) {
+    if (snap.onePad) {
+      var key = (snap.padKeys || [])[pad];
+      return key >= 0 ? "KEY " + noteName(key) : (snap.padLoops || [])[pad] ? "LOOP" : "";
+    }
     var src = padSourceOf(snap), mpc = (snap.padLoaded || [])[pad], s9 = (snap.s9PadLoaded || [])[pad];
     if (showsS9 && src !== 4) return mpc ? "MPC " + ((snap.padNames || [])[pad] || "") : "";
     return !showsS9 && s9 ? "S9 " + ((snap.s9PadNames || [])[pad] || "") : "";
@@ -2907,7 +2923,7 @@ window.__juce__.invoke = function (name) {
 
     if (!snap.namError) node.removeAttribute("title");
     el("ctl-nam-bypass").classList.toggle("is-on", status === "bypassed");
-    if (snap.s9Nam !== undefined) el("s9-nam").classList.toggle("is-on", heldOr("s9Nam", snap.s9Nam ? 1 : 0) === 1);
+    if (snap.s9Nam !== undefined && !snap.onePad) el("s9-nam").classList.toggle("is-on", heldOr("s9Nam", snap.s9Nam ? 1 : 0) === 1);
 
     if (node.textContent !== text) node.textContent = text;
   }
@@ -3081,10 +3097,10 @@ window.__juce__.invoke = function (name) {
   function envValues(pad) {
     pad = pad || {};
     return {
-      attack: clamp(pad.envAttackMs === undefined ? 0.8 : pad.envAttackMs, 0, 2000),
-      decay: clamp(pad.padDecayMs === undefined ? 380 : pad.padDecayMs, 20, 4000),
+      attack: clamp(pad.envAttackMs === undefined ? 0.8 : pad.envAttackMs, 0, 4000),
+      decay: clamp(pad.padDecayMs === undefined ? 380 : pad.padDecayMs, 20, 8000),
       sustain: clamp(pad.envSustain === undefined ? 0 : pad.envSustain, 0, 1),
-      release: clamp(pad.envReleaseMs === undefined ? 5 : pad.envReleaseMs, 1, 4000)
+      release: clamp(pad.envReleaseMs === undefined ? 5 : pad.envReleaseMs, 0, 8000)
     };
   }
 
@@ -3095,10 +3111,10 @@ window.__juce__.invoke = function (name) {
     return {
       g: g,
       v: v,
-      aX: g.x0 + (v.attack / 2000) * (g.q1 - g.x0),
-      dX: g.q1 + (v.decay / 4000) * (g.q2 - g.q1),
+      aX: g.x0 + Math.min(1, v.attack / 2000) * (g.q1 - g.x0),
+      dX: g.q1 + Math.min(1, v.decay / 4000) * (g.q2 - g.q1),
       sX: (g.q2 + g.q3) * 0.5,
-      rX: g.q3 + (v.release / 4000) * (g.x1 - g.q3),
+      rX: g.q3 + Math.min(1, v.release / 4000) * (g.x1 - g.q3),
       yS: yS
     };
   }
@@ -3188,7 +3204,7 @@ window.__juce__.invoke = function (name) {
     if (info) {
       info.textContent = "ADSR " + fmtMs(c.v.attack) + " / " + fmtMs(c.v.decay) +
                          " / " + Math.round(c.v.sustain * 100) + "% / " +
-                         fmtMs(c.v.release);
+                         (c.v.release > 0 ? fmtMs(c.v.release) : "GLOBAL");
     }
   }
 
@@ -3888,6 +3904,16 @@ window.__juce__.invoke = function (name) {
                          : "NO SAMPLE — DROP A FILE OR USE LOAD", w / 2, g.mid);
       }
 
+      // the loop (one sound per pad)
+      if (isOne() && (face.loop || (pad.loopStart >= 0 && pad.frames > 0))) {
+        var loop = face.loop || [pad.loopStart / pad.frames, (pad.loopEnd + 1) / pad.frames];
+        var lx = g.pad + (w - g.pad * 2) * loop[0], ly = g.pad + (w - g.pad * 2) * loop[1];
+        ctx.fillStyle = state.mode === "loop" ? "rgba(255,178,62,.22)" : "rgba(255,178,62,.10)";
+        ctx.fillRect(lx, 0, ly - lx, h);
+        ctx.fillStyle = "#FFB23E";
+        ctx.fillRect(lx - 1, 0, 2, h); ctx.fillRect(ly - 1, 0, 2, h);
+      }
+
       // trim region tint
       ctx.fillStyle = "rgba(126,154,92,.1)";
       ctx.fillRect(startX, 0, Math.max(0, endX - startX), h);
@@ -3961,7 +3987,7 @@ window.__juce__.invoke = function (name) {
       if (info) {
         info.textContent = "TRIM " + Math.round((pad.trimStart || 0) * 100) + "–" +
                            Math.round((pad.trimEnd === undefined ? 1 : pad.trimEnd) * 100) +
-                           "% · PINS " + markers.length +
+                           "% · PINS " + markers.length + (isOne() && pad.loopStart >= 0 ? " · LOOP" : "") +
                            (pad.elasticMemory ? " · MEM" : "");
       }
     };
@@ -4380,7 +4406,8 @@ window.__juce__.invoke = function (name) {
 
   function clearMpcPad(index) {
     invoke("clearPad", index).then(function () {
-      toast("PAD " + pad2(index + 1) + " CLEARED");
+      toast("PAD " + pad2(index + 1) + " CLEARED" + (isOne() ? " · UNDO BRINGS IT BACK" : ""));
+      if (isOne()) { face.seq++; s9Refresh(); }
       if (index === state.selectedPad) loadPadDetail();
     });
     if (index === state.selectedPad) {
@@ -4511,12 +4538,13 @@ window.__juce__.invoke = function (name) {
 
       for (var i = 0; i < KEY_BY_PAD.length; i++) {
         if (KEY_BY_PAD[i].key === key) {
-          selectPad(KEY_BY_PAD[i].pad, true, 0.9);
+          if (!(e.repeat && isOne())) selectPad(KEY_BY_PAD[i].pad, true, 0.9);
           e.preventDefault();
           return;
         }
       }
     });
+    document.addEventListener("keyup", onePadUp);
   }
 
   function selectPad(index, trigger, velocity) {
@@ -4534,6 +4562,7 @@ window.__juce__.invoke = function (name) {
 
     if (trigger) {
       invoke("triggerPad", index, velocity);
+      face.padDown = true;
       // S-9 hits do not light the 3060's activity: flash here.
       var src = padSourceOf(state.snapshot);
       if (src !== 0 && src !== 6) {
@@ -4893,6 +4922,7 @@ window.__juce__.invoke = function (name) {
     if (trim) trim.classList.toggle("is-on", page && state.mode === "trim");
     if (warp) warp.classList.toggle("is-on", page && state.mode === "warp");
     if (env) env.classList.toggle("is-on", page && state.mode === "env");
+    if (el("one-loop-chip")) el("one-loop-chip").classList.toggle("is-on", page && state.mode === "loop");
     if (seq) {
       seq.classList.toggle("is-on", state.matrixOpen);
       seq.classList.toggle("is-armed", state.padEdit);
@@ -4916,6 +4946,7 @@ window.__juce__.invoke = function (name) {
         ? "DRAG TRIM EDGES · ALT-CLICK PAD = MEMORY · SHIFT-RIGHT = CLEAR MEM"
         : state.mode === "warp"
           ? "CLICK = ADD PIN · DRAG = MOVE TARGET · ALT-CLICK = DELETE"
+          : state.mode === "loop" ? "DRAG ACROSS THE WAVE = LOOP · DRAG AN EDGE = MOVE IT · TYPE: LOOP BELOW"
           : "DRAG A / D / S / R HANDLES · ALT-CLICK PAD = MEMORY");
     }
   }
@@ -4951,10 +4982,196 @@ window.__juce__.invoke = function (name) {
   ];
   var S9_PAGES = [["CHOP", 2], ["LAYERS", 6], ["STRETCH", 9], ["MOD", 10], ["PRINT", 3],
                   ["DAC", 8], ["PREAMP", 7], ["DISKS", 1], ["OUTPUTS", 4], ["PREFS", 5]];
-  var face = { s: null, peaks: null, rev: "", seq: 0, drag: null, loop: null, refit: null,
+  var face = { edit: "pad", padDown: false, s: null, peaks: null, rev: "", seq: 0, drag: null, loop: null, refit: null,
                disk: "", filter: "", rows: [], sel: "", count: -1, machines: [], hits: [], noteTimer: null, asking: false };
 
   function s9(cmd, args) { return invoke("seq", "s9" + cmd, args || {}); }
+
+  /* ---- one sound per pad: the MPC and S-9 pads are the same pads (3.0).
+     The knobs stand by what they do, the MPC's and the S-9's side by side. ---- */
+
+  var ONE_GROUPS = [
+    ["PITCH", ["ctl-tuning", "s9-knob-pad-tune", "ctl-timestretch", "ctl-formant"]],
+    ["LEVEL", ["s9-knob-pad-level", "s9-knob-pad-pan", "ctl-punch"]],
+    ["ENVELOPE", ["s9-knob-pad-attack", "ctl-decay", "s9-knob-pad-decay", "s9-knob-pad-sustain", "s9-knob-pad-release"]],
+    ["FILTER", ["ctl-filter_cutoff", "ctl-resonance", "s9-knob-pad-cutoff", "s9-knob-pad-reso"]],
+    ["DRIVE", ["s9-knob-drive", "ctl-drive", "ctl-compand", "ctl-dac_jitter"]],
+    ["SWING", ["ctl-swing"]], ["OUT", ["s9-knob-output"]]
+  ];
+  var ONE_NAMES = { "ctl-tuning": "TUNE ALL", "ctl-decay": "DECAY ALL", "ctl-filter_cutoff": "CUTOFF ALL", "ctl-resonance": "RESO ALL",
+                    "ctl-drive": "MPC DRIVE", "s9-knob-pad-tune": "PAD TUNE", "s9-knob-pad-decay": "PAD DECAY", "s9-knob-pad-cutoff": "PAD CUTOFF",
+                    "s9-knob-pad-reso": "PAD RESO", "s9-knob-drive": "S-9 DRIVE", "s9-knob-output": "S-9 OUT" };
+  var ONE_AT = {        // where things stand when the pads are one: left, top, width, height
+    "cv-waveform": [22, 3.75, 40.25, 7.875], "s9-title": [22, 11.875, 21.5, 1], "s9-status": [43.75, 11.875, 18.5, 1],
+    "ctl-trim-chip": [38.75, 1.75, 3.75, 1.25], "ctl-warp-chip": [42.7, 1.75, 3.75, 1.25], "ctl-env-chip": [46.65, 1.75, 3.75, 1.25],
+    "ctl-del-pin": [54.55, 1.75, 3.75, 1.25], "ctl-load-wave": [58.5, 1.75, 3.75, 1.25]
+  };
+  var ONE_TEXT = {
+    "ctl-load-wave": "LOAD", "ctl-pool-load": "LOAD", "s9-play": "▶ PAD", "s9-clear": "CLEAR", "s9-nam": "PAD → NAM", "ctl-padsrc-title": "KEYS"
+  };
+  var ONE_TAGS = { "sec-wave": "WAVE · TRIM · WARP · ENVELOPE · LOOP · NAM MATRIX", "sec-elastic": "", "sec-pool": "SAMPLE POOL · DISKS · PAGES" };
+
+  function isOne() { return !!(state.snapshot && state.snapshot.onePad); }
+
+  function onePadUp() {
+    if (!face.padDown) return;
+    face.padDown = false;
+    if (isOne()) invoke("seq", "onePadUp");
+  }
+
+  function setPad(values, message) {
+    var pad = state.selectedPad;
+    return invoke("setPadState", pad, values).then(function (info) {
+      if (info && info.ok && pad === state.selectedPad) { state.pad = info; drawWave(); }
+      if (message) s9Say(message);
+      face.seq++;
+      s9Refresh();
+    });
+  }
+
+  /* Moves the page between its two looks. An older project that used the S-9's own
+     pads keeps the old one until MERGE. */
+  function paintOne(snap) {
+    var plate = document.querySelector(".apc-plate"), one = !!snap.onePad;
+    if (!plate || !el("s9-title")) return;
+    if (face.one !== one) {
+      face.one = one;
+      plate.classList.toggle("is-one", one);
+      face.home = face.home || {};
+      var place = function (id, at) {
+        var n = el(id);
+        if (!n) return;
+        if (!face.home[id]) face.home[id] = [n.style.left, n.style.top, n.style.width, n.style.height];
+        var to = one ? at.map(function (v) { return v + "rem"; }) : face.home[id];
+        n.style.left = to[0]; n.style.top = to[1]; n.style.width = to[2]; n.style.height = to[3];
+      };
+      Object.keys(ONE_AT).forEach(function (id) { place(id, ONE_AT[id]); });
+      var x = 1.25;
+      ONE_GROUPS.forEach(function (g) {
+        g[1].forEach(function (id) {
+          place(id, [x, 16.5, 3.375, 4.875]);
+          var label = el(id).querySelector(".apc-ctl-label");
+          if (!el(id).hasAttribute("data-own")) el(id).setAttribute("data-own", label.textContent);
+          var name = one && ONE_NAMES[id] || el(id).getAttribute("data-own");
+          if (el(id).hasAttribute("data-name")) el(id).setAttribute("data-name", name);
+          label.textContent = name;
+          x += 3.5;
+        });
+      });
+      var swap = function (node, text, key) {
+        if (!node) return;
+        if (!node.hasAttribute(key)) node.setAttribute(key, node.textContent);
+        node.textContent = one ? text : node.getAttribute(key);
+      };
+      Object.keys(ONE_TEXT).forEach(function (id) { swap(el(id), ONE_TEXT[id], "data-own"); });
+      Object.keys(ONE_TAGS).forEach(function (id) { swap(document.querySelector("#" + id + " .apc-sec-tag"), ONE_TAGS[id], "data-own"); });
+      if (one && face.s) s9Paint();
+      drawWave();
+      s9Draw();
+    }
+    setText("one-merge", "MERGE " + (snap.s9PadsToMerge ? snap.s9PadsToMerge + " S-9 PADS" : "MPC + S-9"));
+    if (!one) return;
+    var from = snap.keysFrom;
+    el("one-keys-program").classList.toggle("is-on", from === -1);
+    el("one-keys-off").classList.toggle("is-on", from === -2);
+    el("one-keys-pad").classList.toggle("is-on", from >= 0);
+    setText("one-keys-program", snap.s9Program ? "DISK PROGRAM" : "NO PROGRAM");
+    setText("one-keys-pad", from >= 0 ? "PAD " + "ABCD".charAt(from >> 4) + pad2(from % 16 + 1) : "THIS PAD");
+    var keys = (snap.padKeys || []).filter(function (k) { return k >= 0; }).length;
+    setText("one-sixteen", keys === 16 ? "16 PADS: KEYS" : keys ? "16 PADS: " + keys + " KEYS" : "16 PADS: PADS");
+    el("one-sixteen").classList.toggle("is-on", keys > 0);
+    if (from !== -1 || !snap.s9Program) face.edit = "pad";
+    el("one-edit").disabled = from !== -1 || !snap.s9Program;
+    setText("one-edit", face.edit === "keys" ? "KNOBS: PROGRAM" : "KNOBS: PAD");
+    el("one-edit").classList.toggle("is-on", face.edit === "keys");
+    document.querySelector(".apc-plate").classList.toggle("edit-keys", face.edit === "keys");
+  }
+
+  function keyMenu(n) {
+    var s = face.s;
+    if (!s) return;
+    var names = ["PAD (NOT A KEY)", "KEY " + noteName(s.keyNote), "NOTE UP", "NOTE DOWN", "OCTAVE UP", "OCTAVE DOWN"];
+    openModeMenu(n, n.getBoundingClientRect(), "PAD " + pad2(s.pad + 1) + " AS A KEY", names, s.keyOn ? 1 : 0, function (i) {
+      var note = clamp(s.keyNote + [0, 0, 1, -1, 12, -12][i], 0, 127);
+      setPad({ keyOn: i > 0, keyNote: note }, i ? "THE PAD PLAYS " + noteName(note) + (state.snapshot.keysName ? " OF " + state.snapshot.keysName : "") : "THE PAD PLAYS ITS OWN SOUND");
+    });
+  }
+
+  function buildOne() {
+    var x = 1.25;
+    ONE_GROUPS.forEach(function (g) {
+      s9Node("div", "one-group-" + g[0].toLowerCase(), "one-only one-group", [x - .1, 15.375, 3.5 * g[1].length - .05, .875], g[0]);
+      x += 3.5 * g[1].length;
+    });
+    s9Chip("one-loop-chip", "LOOP", [50.6, 1.75, 3.75, 1.25], "Set the loop on the wave", function () { state.mode = "loop"; state.matrixOpen = state.grooveOpen = false; setModeChips(); drawWave(); });
+    s9Chip("one-key", "KEY: OFF", [35.5, 13.125, 6.5, 1.25], "Make this pad a key: it then plays one note of KEYS", keyMenu);
+    s9Chip("one-dac", "PAD → DAC", [74, 32.875, 4.5, 1.5], "On: this pad goes through the S-9's preamp, DAC and output level. Off: past them.", function () {
+      if (face.s) setPad({ throughDac: !face.s.throughDac }, face.s.throughDac ? "PAD PAST THE S-9 DAC" : "PAD THROUGH THE S-9 DAC");
+    });
+    function keys(from, message) {
+      return function () {
+        invoke("seq", "oneKeys", { from: from, pad: state.selectedPad }).then(function (r) { s9Say(r && r.ok ? message() : r && r.error, !(r && r.ok)); face.seq++; s9Refresh(); });
+      };
+    }
+    s9Chip("one-keys-program", "PROGRAM", [68.225, 34.75, 3.325, 1.75], "The keys play the disk program", keys("program", function () { return "KEYS PLAY THE DISK PROGRAM"; }));
+    s9Chip("one-keys-pad", "THIS PAD", [71.7, 34.75, 3.325, 1.75], "The keys play this pad's sound, pitched", keys("pad", function () { return "KEYS PLAY PAD " + pad2(state.selectedPad + 1); }));
+    s9Chip("one-keys-off", "OFF", [75.175, 34.75, 3.325, 1.75], "The keys play nothing", keys("off", function () { return "KEYS OFF"; }));
+    s9Chip("one-sixteen", "16 PADS: PADS", [64.75, 36.6875, 6.75, 1.75], "Turn this bank's 16 pads into 16 keys, or back into pads", function (n) {
+      openModeMenu(n, n.getBoundingClientRect(), "16 PADS", ["PADS", "KEYS FROM C1", "KEYS FROM C2", "KEYS FROM C3", "KEYS FROM C4", "KEYS FROM C5"], -1, function (i) {
+        invoke("seq", "oneKeyPads", { on: i > 0, root: 24 + 12 * i }).then(function () { s9Say(i ? "16 PADS = 16 KEYS FROM C" + i : "16 PADS PLAY THEIR OWN SOUNDS"); face.seq++; s9Refresh(); });
+      });
+    });
+    s9Chip("one-edit", "KNOBS: PAD", [71.75, 36.6875, 6.75, 1.75], "What the pad knobs change: this pad, or the disk program on the keys", function () {
+      face.edit = face.edit === "keys" ? "pad" : "keys";
+      face.seq++;
+      if (state.snapshot) paintOne(state.snapshot);
+      s9Refresh();
+    });
+    ["one-loop-chip", "one-key", "one-dac", "one-keys-program", "one-keys-pad", "one-keys-off", "one-sixteen", "one-edit"].forEach(function (id) { el(id).classList.add("one-only"); });
+    s9Chip("one-merge", "MERGE MPC + S-9", [11.5, 4, 8.5, 1.25], "Make the MPC and S-9 pads one: the S-9 pads move onto free pads of this program, with their settings", function (n) {
+      openModeMenu(n, n.getBoundingClientRect(), "ONE SOUND PER PAD", ["MERGE: MOVE THE S-9 PADS OVER", "KEEP THEM APART"], -1, function (i) {
+        if (i === 0) invoke("seq", "oneMerge").then(function (r) { toast(r && r.ok ? r.note || "MERGED" : r && r.error || "IT DID NOT WORK"); pollSnapshot(); loadPadDetail(); });
+      });
+    });
+    bindLoopDrag(document.getElementById("wave-canvas"));
+  }
+
+  /* LOOP on the one wave: before TRIM / WARP / ENV see the pointer. */
+  function bindLoopDrag(canvas) {
+    var drag = null;
+    function mine() { return isOne() && state.mode === "loop" && !state.matrixOpen && !state.grooveOpen; }
+    function at(e) { var r = canvas.getBoundingClientRect(), m = Math.max(2, r.width * .008); return clamp((e.clientX - r.left - m) / Math.max(1, r.width - 2 * m), 0, 1); }
+    canvas.addEventListener("pointerdown", function (e) {
+      if (!mine()) return;
+      e.stopImmediatePropagation(); e.preventDefault();
+      var p = state.pad;
+      if (e.button !== 0 || !p || !p.loaded || !p.frames) { if (e.button === 0) s9Say("THE PAD IS EMPTY"); return; }
+      var f = at(e), near = 8 / Math.max(1, canvas.getBoundingClientRect().width);
+      var now = p.loopStart >= 0 ? [p.loopStart / p.frames, (p.loopEnd + 1) / p.frames] : null;
+      drag = { from: f, near: near, now: now, pad: state.selectedPad, edge: now && Math.abs(f - now[0]) < near ? 0 : now && Math.abs(f - now[1]) < near ? 1 : 2 };
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    }, true);
+    canvas.addEventListener("pointermove", function (e) {
+      if (!drag) return;
+      e.stopImmediatePropagation();
+      var f = at(e);
+      if (drag.edge === 0) face.loop = [Math.max(0, Math.min(f, drag.now[1] - drag.near)), drag.now[1]];
+      else if (drag.edge === 1) face.loop = [drag.now[0], Math.max(f, drag.now[0] + drag.near)];
+      else if (Math.abs(f - drag.from) > drag.near) face.loop = [Math.min(f, drag.from), Math.max(f, drag.from)];
+      drawWave();
+    }, true);
+    function finish(e) {
+      if (!drag) return;
+      e.stopImmediatePropagation();
+      var d = drag, loop = face.loop;
+      drag = null;
+      if (loop && e.type === "pointerup" && d.pad === state.selectedPad)
+        s9Do("Loop", { from: loop[0], to: loop[1] }).then(function () { face.loop = null; loadPadDetail(); });
+      else { face.loop = null; drawWave(); }
+    }
+    canvas.addEventListener("pointerup", finish, true);
+    canvas.addEventListener("pointercancel", finish, true);
+  }
 
   function s9Say(message, bad) {
     var node = el("s9-status");
@@ -5021,7 +5238,10 @@ window.__juce__.invoke = function (name) {
       if (face.dragRow) s9Load(face.dragRow, state.selectedPad);
       else s9DropFiles(state.selectedPad, e.dataTransfer && e.dataTransfer.files);
     });
-    s9Chip("s9-play", "▶ S-9 PAD", [22, 13.125, 6.5, 1.25], "Play the S-9 pad", function () { s9Hit(36 + state.selectedPad, 0.9); window.setTimeout(s9Release, 1500); });
+    s9Chip("s9-play", "▶ S-9 PAD", [22, 13.125, 6.5, 1.25], "Play the S-9 pad", function () {
+      if (isOne()) { invoke("triggerPad", state.selectedPad, 0.9); window.setTimeout(function () { invoke("seq", "onePadUp"); }, 1500); return; }
+      s9Hit(36 + state.selectedPad, 0.9); window.setTimeout(s9Release, 1500);
+    });
     s9Chip("s9-loop", "LOOP: OFF", [28.75, 13.125, 6.5, 1.25], "Loop type. Drag across the wave to set the loop, or drag its edges.", function (n) {
       if (!face.s || face.s.empty) { s9Say("THE PAD IS EMPTY"); return; }
       openModeMenu(n, n.getBoundingClientRect(), "LOOP", ["OFF", "FORWARD", "ALTERNATE", "UNTIL RELEASE"],
@@ -5029,8 +5249,8 @@ window.__juce__.invoke = function (name) {
     });
     s9Chip("s9-load", "LOAD S-9", [35.5, 13.125, 6.5, 1.25], "Load a sound file onto the S-9 pad", function () { invoke("s9Choose", "wav"); });
     s9Chip("s9-chop", "CHOP", [42.25, 13.125, 6.5, 1.25], "Slice the pad's sound onto pads (S-9 CHOP page)", function () { invoke("openWindow", "s9", false, 2); });
-    s9Chip("s9-clear", "CLEAR S-9", [49, 13.125, 6.5, 1.25], "Empty the S-9 pad", function () { s9Do("Clear", {}, "S-9 PAD " + pad2(state.selectedPad + 1) + " CLEARED"); });
-    s9Chip("s9-undo", "UNDO", [55.75, 13.125, 6.5, 1.25], "Undo the last change of the S-9 pads", function () { s9Do("Undo"); });
+    s9Chip("s9-clear", "CLEAR S-9", [49, 13.125, 6.5, 1.25], "Empty the S-9 pad", function () { s9Do("Clear", {}, (isOne() ? "PAD " : "S-9 PAD ") + pad2(state.selectedPad + 1) + " CLEARED").then(function () { if (isOne()) loadPadDetail(); }); });
+    s9Chip("s9-undo", "UNDO", [55.75, 13.125, 6.5, 1.25], "Undo the last change of a pad", function () { s9Do("Undo").then(function () { if (isOne()) loadPadDetail(); }); });
 
     // Knobs: the right half of the row
     var half = s9Node("div", "s9-knob-half", "apc-section", [40, 15.25, 39.25, 6.5]);
@@ -5099,12 +5319,26 @@ window.__juce__.invoke = function (name) {
       });
     }
     var sixteen = []; for (var i = 1; i <= 16; i++) sixteen.push(String(i));
+    s9Chip("one-out", "MAIN OUT", [64.75, 32.875, 4.5, 1.5], "This pad's output, and stereo or mono", function (n) {
+      var outs = ["MAIN"]; for (var i = 2; i <= 9; i++) outs.push("OUT " + i);
+      if (face.s && face.s.hasStereo) outs.push(face.s.stereo ? "MAKE IT MONO" : "MAKE IT STEREO");
+      openModeMenu(n, n.getBoundingClientRect(), "PAD OUTPUT", outs, face.s ? face.s.output : -1, function (i) { if (i === 9) { setPad({ stereo: !face.s.stereo }, outs[9] === "MAKE IT MONO" ? "PAD IS MONO" : "PAD IS STEREO"); return; } setPad({ output: i }, "PAD → " + outs[i]); });
+    });
+    s9Chip("one-choke", "NO CHOKE", [69.375, 32.875, 4.5, 1.5], "This pad's choke group", function (n) {
+      var groups = ["NONE"]; for (var i = 1; i <= 16; i++) groups.push("CHOKE " + i);
+      openModeMenu(n, n.getBoundingClientRect(), "CHOKE GROUP", groups, face.s ? face.s.chokeGroup : -1, function (i) { setPad({ chokeGroup: i }); });
+    });
+    el("one-out").classList.add("one-only"); el("one-choke").classList.add("one-only");
     menu("s9-out", "PAD OUTPUT", [64.75, 32.875, 4.4, 1.5], ["AUTO"].concat(sixteen.map(function (n) { return "OUT " + n; })), "out", "pad:out", 0);
     menu("s9-choke", "CHOKE GROUP", [69.4, 32.875, 4.4, 1.5], ["NONE"].concat(["1", "2", "3", "4", "5", "6", "7", "8"].map(function (n) { return "CHOKE " + n; })), "choke", "pad:choke", 0);
     menu("s9-keyspad", "KEYS PAD", [74.05, 32.875, 4.45, 1.5], sixteen.map(function (n) { return "PAD " + n; }), "keyspad", "keyspad", 1);
 
     buildNam();
     bindS9Wave(cv);
+    buildOne();
+    document.addEventListener("pointerup", onePadUp);
+    document.addEventListener("pointercancel", onePadUp);
+    window.addEventListener("blur", onePadUp);
     document.addEventListener("pointerup", s9Release);
     document.addEventListener("pointercancel", s9Release);
     window.addEventListener("blur", s9Release);
@@ -5119,7 +5353,11 @@ window.__juce__.invoke = function (name) {
 
   /* The S-9 through the MPC's drive, DAC, NAM and filter, or past them. */
   function buildNam() {
-    s9Chip("s9-nam", "S-9 → NAM", [51.75, 26.625, 6.125, 1.5], "On: the S-9 goes through the MPC's drive, DAC, NAM and filter. Off: past them, clean.", function () {
+    s9Chip("s9-nam", "S-9 → NAM", [51.75, 26.625, 6.125, 1.5], "On: through the MPC's drive, DAC, NAM and filter. Off: past them, clean.", function () {
+      if (isOne()) {
+        if (face.s) setPad({ throughBus: !face.s.throughBus }, face.s.throughBus ? "PAD PAST THE NAM: CLEAN" : "PAD THROUGH THE MPC'S DAC, DRIVE AND NAM");
+        return;
+      }
       var next = !(state.snapshot && state.snapshot.s9Nam);
       if (state.snapshot) state.snapshot.s9Nam = next;
       hold("s9Nam", next ? 1 : 0);
@@ -5133,14 +5371,15 @@ window.__juce__.invoke = function (name) {
      way when something changed is thrown away: the next one is right. */
   function s9Refresh() {
     var seq = face.seq, pad = state.selectedPad;
-    s9("State", { pad: pad }).then(function (s) {
+    s9("State", { pad: pad, program: face.edit === "keys" }).then(function (s) {
       if (!s || !s.ok || seq !== face.seq || pad !== state.selectedPad) return;
       face.s = s;
       s9Paint();
       if (s.rev !== face.rev) {
         face.rev = s.rev;
         face.loop = null;
-        s9("Peaks", { pad: pad, points: 900 }).then(function (p) { if (p && face.rev === s.rev) { face.peaks = p; s9Draw(); } });
+        if (isOne()) loadPadDetail();
+        else s9("Peaks", { pad: pad, points: 900 }).then(function (p) { if (p && face.rev === s.rev) { face.peaks = p; s9Draw(); } });
       }
       if (s.disks !== face.count) { face.count = s.disks; s9Browse(); }
       if (s.mounting) s9Say("READING THE DISK …");
@@ -5151,7 +5390,15 @@ window.__juce__.invoke = function (name) {
     var s = face.s;
     if (!s) return;
     S9_KNOBS.forEach(function (k) { if (face.drag !== k[0]) s9PaintKnob(k[0], s.knobs[k[0]]); });
-    setText("s9-title", "S-9 PAD " + pad2(s.pad + 1) + " · " + (s.missing ? "MISSING: " + s.missing.toUpperCase() : s.empty ? "EMPTY"
+    if (isOne()) {
+      setText("one-key", s.keyOn ? "KEY: " + noteName(s.keyNote) : "KEY: OFF");
+      el("one-key").classList.toggle("is-on", !!s.keyOn);
+      el("one-dac").classList.toggle("is-on", !!s.throughDac);
+      el("s9-nam").classList.toggle("is-on", !!s.throughBus);
+      setText("one-out", s.output ? "OUT " + (s.output + 1) : "MAIN OUT");
+      setText("one-choke", s.chokeGroup ? "CHOKE " + s.chokeGroup : "NO CHOKE");
+    }
+    setText("s9-title", (isOne() ? "PAD " : "S-9 PAD ") + pad2(s.pad + 1) + " · " + (s.missing ? "MISSING: " + s.missing.toUpperCase() : s.empty ? "EMPTY"
       : s.name.toUpperCase() + " · " + (s.rate / 1000).toFixed(1) + " kHz " + (s.stereo ? "STEREO" : "MONO") + " · ROOT " + s.root));
     el("s9-title").classList.toggle("is-error", !!s.missing);
     setText("s9-loop", "LOOP: " + (s.loopStart < 0 ? "OFF" : ["FWD", "ALT", "+REL", "TIMED"][clamp(s.loopType, 0, 3)]));
@@ -5171,7 +5418,7 @@ window.__juce__.invoke = function (name) {
     setText("s9-status", s.program ? "ON THE KEYS: " + s.program.toUpperCase() + " · " + s.zones + " ZONES"
       : s.lost ? s.lost + " SOUNDS NOT FOUND · OPEN S-9 ENGINE AND CHOOSE LOCATE FOLDER"
       : s.empty ? "DRAG A SOUND FROM THE DISK LIST, OR A FILE, ONTO A PAD"
-      : (s.frames / s.rate).toFixed(2) + " S · " + (s.loopStart < 0 ? "ONE-SHOT · DRAG ACROSS THE WAVE TO LOOP" : "LOOP " + s.loopStart + "–" + s.loopEnd));
+      : (s.frames / s.rate).toFixed(2) + " S · " + (s.loopStart < 0 ? "ONE-SHOT · " + (isOne() ? "LOOP CHIP: DRAG ACROSS THE WAVE" : "DRAG ACROSS THE WAVE TO LOOP") : "LOOP " + s.loopStart + "–" + s.loopEnd));
   }
 
   function s9PaintKnob(id, k) {
@@ -5195,7 +5442,7 @@ window.__juce__.invoke = function (name) {
     function send(v, phase, def) {
       face.seq++;
       if (face.s && face.s.knobs[id] && !def) { face.s.knobs[id].v = v; s9PaintKnob(id, { v: v, t: face.s.knobs[id].t }); }
-      var ticket = ask(id), args = { id: id, pad: node.pad, phase: phase };
+      var ticket = ask(id), args = { id: id, pad: node.pad, phase: phase, program: face.edit === "keys" };
       if (def) args.def = true; else args.v = v;
       s9("Param", args).then(function (r) {
         if (!r || !r.ok || !newest(id, ticket) || !face.s || !face.s.knobs[id] || face.s.pad !== args.pad) return;

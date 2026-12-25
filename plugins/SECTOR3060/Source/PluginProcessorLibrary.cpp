@@ -7,6 +7,7 @@
    ============================================================================= */
 
 #include "PluginProcessor.h"
+#include "UserFolder.h"
 #include "dsp/DiskEnvelope.h"
 
 #include <juce_cryptography/juce_cryptography.h>
@@ -126,7 +127,7 @@ LibraryState::~LibraryState()
 
 juce::File LibraryState::folder()
 {
-    auto f = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+    auto f = userDocuments()
                  .getChildFile ("SECTOR3060").getChildFile ("Library");
     f.createDirectory();
     return f;
@@ -146,7 +147,7 @@ void LibraryState::load()
                                  "ABLETON CORE" + juce::String (juce::CharPointer_UTF8 (" \xc2\xb7 ")) + live.getFileName().toUpperCase(), core, true });
     }
 
-    const auto docs = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
+    const auto docs = userDocuments();
     const auto music = juce::File::getSpecialLocation (juce::File::userMusicDirectory);
     for (const auto& [id, name, dir] : { std::tuple<const char*, const char*, juce::File>
              { "abl-user", "ABLETON USER LIBRARY", docs.getChildFile ("Ableton").getChildFile ("User Library") },
@@ -321,6 +322,7 @@ int MPC3060AudioProcessor::beginImport (const juce::String& what, const juce::St
         if (s >= 0 && s < kNumSlots && seen.insert (s).second)
             r.before.push_back ({ s, all[(size_t) s], samples.get (s), missing[(size_t) s].load() });
 
+    keepForUndo ("load " + what, slots);
     l.history.push_back (std::move (r));
     if (l.history.size() > 100)
         l.history.erase (l.history.begin());
@@ -977,8 +979,11 @@ juce::var MPC3060AudioProcessor::libraryCommand (const juce::String& cmd, const 
             beginImport (info->name, image->label + " (" + image->format + ")", { slot });
             const auto name = info->name;
             const bool reverse = info->reverse;
-            return installFileToSlot (slot, wav, [name, reverse] (PadSnapshot& ps)
+            const auto loop = onePad.load() ? *info : disk::SampleInfo();
+            return installFileToSlot (slot, wav, [name, reverse, loop] (PadSnapshot& ps)
             {
+                if (loop.loopStart >= 0)
+                    adoptLoop (ps, loop.loopStart, loop.loopEnd, loop.loopType, loop.dwellMs, loop.root);
                 ps.setName (name.toUpperCase().substring (0, 31));
                 ps.reverse = reverse;
                 ps.markerCount = 0;
@@ -1014,7 +1019,7 @@ juce::var MPC3060AudioProcessor::libraryCommand (const juce::String& cmd, const 
                     if (const auto* info = image->find (p.sampleId))
                         files.push_back ({ p, extractDiskSample (*image, *info, error) });
                 }
-                juce::MessageManager::callAsync ([this, alive, files, program, sourceName, progName]
+                juce::MessageManager::callAsync ([this, alive, image, files, program, sourceName, progName]
                 {
                     if (! alive->load())
                         return;
@@ -1024,8 +1029,12 @@ juce::var MPC3060AudioProcessor::libraryCommand (const juce::String& cmd, const 
                         if (! wav.existsAsFile())
                             continue;
                         const auto pp = p;
-                        installFileToSlot (program * kSlotsPerProgram + p.pad, wav, [pp, knobs = mpc::snapshot (params)] (PadSnapshot& ps)
+                        const auto* info = onePad.load() ? image->find (p.sampleId) : nullptr;
+                        const auto loop = info != nullptr ? *info : disk::SampleInfo();
+                        installFileToSlot (program * kSlotsPerProgram + p.pad, wav, [pp, loop, knobs = mpc::snapshot (params)] (PadSnapshot& ps)
                         {
+                            if (loop.loopStart >= 0)
+                                adoptLoop (ps, loop.loopStart, loop.loopEnd, loop.loopType, loop.dwellMs, loop.root);
                             ps.setName (pp.name.toUpperCase().substring (0, 31));
                             ps.padTuning = pp.semis;
                             ps.padGainDb = pp.gainDb;
@@ -1333,6 +1342,7 @@ juce::var MPC3060AudioProcessor::libraryCommand (const juce::String& cmd, const 
         }
         padStore.publishAll (all);
         it->undone = true;
+        afterOnePadChange();
         auto r = libOk();
         r.getDynamicObject()->setProperty ("pads", (int) it->before.size());
         r.getDynamicObject()->setProperty ("notes", it->notes);

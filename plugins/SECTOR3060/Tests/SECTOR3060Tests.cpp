@@ -1434,6 +1434,7 @@ mpc::VoiceTrigger longToneTrigger (const mpc::SampleData* sample)
 }
 
 #include "AnvilChecks.h"
+#include "OnePadChecks.h"
 
 void testLongSamplePlaysToTrimEnd()
 {
@@ -3289,6 +3290,8 @@ int main()
     testPerPadMatrixRouting();
     testLongSamplePlaysToTrimEnd();
     testNoteOffRelease();
+    testOnePadLoops();
+    testOnePadTone();
     testEnvelopeStages();
     testSynthVoiceStaysOneShot();
     testSampleDecayShape();

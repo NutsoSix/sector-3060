@@ -47,6 +47,42 @@ public:
     Sector9Processor();
     ~Sector9Processor() override;
 
+    /* One sound per pad (PluginProcessorOnePad.cpp): the host plugin's pads own the sounds. The
+       16 pads here are then a view of its current bank: `sources` holds copies for CHOP, STRETCH
+       and PRINT, a sound put on one goes to the host, and a pad played on a page is handed over.
+       This engine itself plays only the disk program and the auditions; the program has its own
+       strip of pad controls (progStrip) and its own MOD, at index numPads. */
+    std::atomic<bool> hostOwnsPads { false };
+    std::function<void (int pad, const Source&)> onPadSet;      // message thread
+    std::function<bool()> hostUndo;
+    std::function<juce::String()> hostUndoName;
+    void viewPad (int pad, Source source) { sources[(size_t) pad] = std::move (source); missing[(size_t) pad].clear(); }
+    std::function<juce::int64()> hostUndoTime;
+    int undoGroupId() const { return undoDepth > 0 ? undoGroups : 0; }     // of the action going on, 0 for none
+    juce::String undoGroupName (const juce::String& otherwise) const { return undoDepth > 0 && ! undoSteps.empty() ? undoSteps.back().what : otherwise; }
+    struct PadNote { int pad = 0, key = -1; float velocity = 0.0f; };     // velocity 0: let go
+    std::array<PadNote, 64> padNotes {};                        // audio thread: read by the host after processBlock
+    int padNoteCount = 0;
+    juce::MidiBuffer screenMidi;
+    // A pad, or a key of the host's KEYS, played on a page (message thread).
+    void hitPad (int pad, float velocity) { play (pad, firstNote + pad, velocity); }
+    void hitKey (int note, float velocity) { play (256 + note, note, velocity); }
+    void play (int pad, int note, float velocity)
+    {
+        if (! hostOwnsPads)
+        {
+            if (velocity > 0.0f) keyboard.noteOn (1, note, velocity); else keyboard.noteOff (1, note, 0.0f);
+            return;
+        }
+        const auto w = hitWrite.load();
+        if (w - hitRead.load() >= hits.size()) return;
+        hits[w % hits.size()] = pad << 8 | juce::jlimit (0, 127, velocity > 0.0f ? juce::jmax (1, juce::roundToInt (velocity * 127.0f)) : 0);
+        hitWrite.store (w + 1);
+    }
+    std::array<std::atomic<int>, 64> hits {};
+    std::atomic<juce::uint32> hitWrite { 0 }, hitRead { 0 };
+    std::array<std::atomic<float>, 13> progStrip {};            // in PadParams order
+
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout&) const override;
@@ -153,7 +189,12 @@ public:
     struct UndoGroup
     {
         UndoGroup (Sector9Processor& p, juce::String what) : proc (p) { if (proc.undoDepth++ == 0) proc.openStep (std::move (what)); }
-        ~UndoGroup() { --proc.undoDepth; }
+        ~UndoGroup()
+        {
+            if (--proc.undoDepth == 0 && proc.hostOwnsPads && ! proc.undoSteps.empty() && proc.undoSteps.back().pads.empty()
+                && ! proc.undoSteps.back().zones.has_value())
+                proc.undoSteps.pop_back();                      // the host keeps the pads' steps
+        }
         Sector9Processor& proc;
     };
     bool undo();                                               // false when there is nothing to undo
@@ -169,7 +210,8 @@ public:
     {
         return juce::File (origin.upToFirstOccurrenceOf ("|", false, false).upToFirstOccurrenceOf ("#", false, false));
     }
-    juce::String undoName() const { return undoSteps.empty() ? juce::String() : undoSteps.back().what; }
+    juce::String undoName() const { return hostUndoFirst() ? hostUndoName() : undoSteps.empty() ? juce::String() : undoSteps.back().what; }
+    bool hostUndoFirst() const { return hostOwnsPads && hostUndoTime && hostUndoTime() > (undoSteps.empty() ? 0 : undoSteps.back().when); }
     const Source& padSource (int pad) const { return sources[(size_t) pad]; }
     // SECTOR 3060 PAD SOURCE: whether a pad holds a sample now (any thread), and the PADS+KEYS split:
     // with it on, notes 36-51 play the pads even in Keys mode and every other note plays the keys.
@@ -237,9 +279,15 @@ public:
         std::atomic<int> steps { 0 };             // bit k = step k on; steps are 1/16 notes
         std::atomic<int> stepBar { 0 };           // 0: restarted by each hit; 1: step 1 on the host's bar line (own clock without a host)
     };
-    PadMod& padMod (int pad) { return mods[(size_t) pad]; }
+    PadMod& padMod (int pad) { return modAt (pad); }
+    std::atomic<PadMod*> modBase { nullptr };                 // the host's MODs (one per host pad, the program's last)
+    std::array<std::atomic<int>, numPads + 1> modSlot {};     // which of them each pad here shows
+    PadMod& modAt (int pad) { auto* b = modBase.load(); return b != nullptr ? b[modSlot[(size_t) pad].load()] : mods[(size_t) pad]; }
+    static juce::String modTextOf (const PadMod&);            // empty for the default
+    static void setModTextOf (PadMod&, const juce::String&);
     juce::String modText() const;                             // saved in the state
     void setModText (const juce::String&);
+    static double lfoHz (const PadMod&, double bpm);
     static float lfoValue (int shape, double phase, float held);   // -1..1
     std::atomic<float> modWheel { 0.0f };                     // CC 1 on any channel, 0..1
 
@@ -291,7 +339,7 @@ private:
         double elapsed = 0.0, lfoPhase = 0.0;    // modulation: samples since the note started, LFO phase 0..1
         float held = 0.0f, rnd = 0.0f;           // S+H value, the note's random value (-1..1)
     };
-    std::array<PadMod, numPads> mods;
+    std::array<PadMod, numPads + 1> mods;
     juce::uint32 modSeed = 1234567u;                          // audio thread: per-note random values
     std::array<juce::uint8, 1024> altPan {};                // per keymap zone: the side its next alternating hit takes
     static constexpr int rrGroups = 16;
@@ -324,12 +372,12 @@ private:
     bool restorePad (int pad, const juce::String& origin);     // file, disk sample, or a slice of either
 
     struct ZoneState { std::vector<disk::Zone> zones; std::vector<int> from; };
-    struct UndoStep { juce::String what; std::vector<std::pair<int, Source>> pads; std::optional<ZoneState> zones; };
+    struct UndoStep { juce::String what; std::vector<std::pair<int, Source>> pads; std::optional<ZoneState> zones; juce::int64 when = 0; };
     std::vector<UndoStep> undoSteps;
     std::array<juce::String, numPads> missing, missingLoop, missingName;   // origin, loop edit and name of pads not found
     juce::StringArray missingMounts;
     void applyLoopEdit (int pad, const juce::String& loop);
-    int undoDepth = 0;
+    int undoDepth = 0, undoGroups = 0;
     int loadedVersion = 0;                                     // of the last session restored; 0 = none
     bool recording = true;                                     // off while restoring a session or undoing
     static constexpr size_t maxUndo = 16;
@@ -377,7 +425,7 @@ private:
         std::atomic<float>* attack; std::atomic<float>* decay; std::atomic<float>* sustain; std::atomic<float>* release;
         std::atomic<float>* cutoff; std::atomic<float>* reso; std::atomic<float>* velCut; std::atomic<float>* velLevel;
     };
-    std::array<PadParams, numPads> padParams {};
+    std::array<PadParams, numPads + 1> padParams {};         // the last: the disk program's own (progStrip)
 
     // MIDI learn tables. ccTarget and ccPending are read and written by both threads, lock-free.
     static constexpr int ccPerChannel = 120, ccSlots = 16 * ccPerChannel;   // CC 120-127 are channel-mode messages
@@ -402,10 +450,9 @@ private:
     // Clock for free LFOs and bar-locked steps (audio thread): the host's position in quarter notes while it
     // plays, else our own count that carries on from it. Per pad, the phase of the free unsynced LFO.
     double blockPpq = 0.0, blockBarPpq = 0.0, ownPpq = 0.0;
-    std::array<double, numPads> padLfoPhase {};
-    std::array<float, numPads> padHeld {};
+    std::array<double, numPads + 1> padLfoPhase {};
+    std::array<float, numPads + 1> padHeld {};
     std::array<std::atomic<float>*, numMacros> macroRaw {};
-    static double lfoHz (const PadMod&, double bpm);
     int maxBlock = 512, filterMachine = -1;
     double fb0 = 1, fb1 = 0, fb2 = 0, fa1 = 0, fa2 = 0;
     bool filterOn = false;

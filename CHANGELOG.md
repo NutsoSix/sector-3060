@@ -3,6 +3,25 @@
 SECTOR 3060 is MPC 3060 (v1.6.0) and SECTOR-9 (v0.3.1, commit 81f2776) in one
 plugin. The MPC 3060 history below is kept as it was.
 
+## 2.0.0 — one sound per pad
+
+- **One sound per pad.** The MPC pads and the S-9 pads are the same 16 pads (in every bank): one
+  wave, one LOAD, one CLEAR and one UNDO. Every MPC and S-9 control works on that sound.
+- **All 22 knobs in one row, grouped by what they do**: pitch, level, envelope, filter, drive, swing,
+  out. Where both engines had the same knob, the two stand side by side: TUNE ALL turns every pad,
+  PAD TUNE the selected one.
+- **New: LOOP on the wave.** Drag across the wave to loop a pad, drag an edge to move it. Forward,
+  alternate, or until release. Loops from sampler disks come along.
+- **New: a pad can be a key.** KEY gives a pad a note; 16 PADS turns the bank into 16 keys. KEYS sets
+  what the keys play: the disk program, or the selected pad's sound, pitched.
+- **New for every pad: the S-9's filter, its MOD page and its vintage DACs.** PAD → DAC and PAD → NAM
+  send a pad through them or past them. Stereo sounds stay stereo, or can be made mono.
+- Projects that hold sounds on the S-9's own pads open as they were. **MERGE** moves those pads onto
+  free pads of the program, with their loops, knobs, MOD and sequencer tracks.
+- **Fixed: a sound loaded on a pad of the built-in kit took over that drum's tuning and pan.** The
+  first sound on a pad now plays at its own pitch, centred.
+- **Fixed: reopening a project or program lost a pad's own SUSTAIN and DECAY.**
+
 ## 1.12.1 — sounds load on the pad you clicked
 
 - **Fixed: a sound loaded right after clicking a pad could land on the pad selected before it.**

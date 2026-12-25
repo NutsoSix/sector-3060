@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "UserFolder.h"
 #include "PluginEditor.h"
 #include "S9Host.h"
 #include "S9/S9Processor.h"
@@ -148,6 +149,8 @@ void MPC3060AudioProcessor::prepareToPlay (double sampleRate, int samplesPerBloc
     noteQueueCount = 0;
     uiTriggerCount = 0;
     sampleClock = 0;
+    pastL.assign ((size_t) currentBlockSize, 0.0f);
+    pastR.assign ((size_t) currentBlockSize, 0.0f);
     wasPlaying = false;
     liveAnchor = lastLiveNote = -1;
     noteDelay.fill (0);
@@ -254,6 +257,7 @@ void MPC3060AudioProcessor::drainEvents()
             }
             case 1: selectedPad.store (juce::jlimit (0, kNumPads - 1, e.pad)); break;
             case 2: activeBank.store (juce::jlimit (0, mpc::kNumBanks - 1, e.pad)); break;
+            case 5: uiUpAfter = uiTriggerCount; break;
             case 3:
                 noteQueueCount = 0;
                 for (auto& v : voices)
@@ -279,7 +283,7 @@ static void setUpAnvilStrip (mpc::AnvilStrip& s, const mpc::Voice& v, const mpc:
     s.hit (settings, t.velocity, v.velocityGain(), t.decayMs, sampleRate);
 }
 
-void MPC3060AudioProcessor::triggerVoice (int slot, float velocity, int varType, float varValue)
+void MPC3060AudioProcessor::triggerVoice (int slot, float velocity, int varType, float varValue, int key)
 {
     if (slot < 0 || slot >= mpc::kNumSlots)
         return;
@@ -298,9 +302,15 @@ void MPC3060AudioProcessor::triggerVoice (int slot, float velocity, int varType,
     }
 
     for (auto& v : voices)
-        if (v.active && v.slot == slot)
+        if (v.active && v.slot == slot && v.keyNote == key)
             v.retrigger();
 
+    const bool merged = onePad.load (std::memory_order_relaxed);
+    if (merged)
+        limitDacVoices (ps);
+
+    auto freeVoice = [this]() -> int
+    {
     int index = -1;
 
     for (int i = 0; i < (int) voices.size(); ++i)
@@ -323,21 +333,38 @@ void MPC3060AudioProcessor::triggerVoice (int slot, float velocity, int varType,
         }
         index = quietest;
     }
-
-    auto& v = voices[(size_t) index];
+    return index;
+    };
 
     mpc::VoiceTrigger t;
-    makeTrigger (slot, pad, velocity, t, varType, varValue);
+    makeTrigger (slot, pad, velocity, t, varType, varValue, key);
 
     if (ps.anvil.on)
         t.strip = anvilRack.claim (slot, voices);
 
-    v.trigger (t, currentSampleRate);
-    v.prepareBlock (activeRenderContext);
+    const float rnd = merged ? oneRandom() : 0.0f, held = merged ? oneRandom() : 0.0f;
+    if (merged)
+        addModStart (slot, t, rnd, held);
 
-    if (t.strip >= 0)
-        setUpAnvilStrip (anvilRack[t.strip], v, t, ps.anvil, currentSampleRate);
+    // A stereo sound is two voices, left and right; ANVIL's strip is mono.
+    const bool stereo = merged && ps.stereo && t.strip < 0 && t.sample != nullptr && t.sample->hasSides();
+    for (int side = stereo ? 0 : -1; side < (stereo ? 2 : 0); ++side)
+    {
+        auto& v = voices[(size_t) freeVoice()];
+        t.side = side;
+        v.trigger (t, currentSampleRate);
+        v.modRandom = rnd;
+        v.modHeld = held;
+        v.prepareBlock (activeRenderContext);
 
+        if (t.strip >= 0)
+            setUpAnvilStrip (anvilRack[t.strip], v, t, ps.anvil, currentSampleRate);
+    }
+
+    if (key >= 0)
+        return;                          // the pad that is the key lights up, not the sound's own
+    if (merged)
+        notePadHit (slot);
     padActivity[(size_t) slot].fetch_add (1, std::memory_order_relaxed);
     padVelocity[(size_t) slot].store (t.velocity, std::memory_order_relaxed);
 }
@@ -345,7 +372,7 @@ void MPC3060AudioProcessor::triggerVoice (int slot, float velocity, int varType,
 /* One trigger recipe for the audio thread and the offline (drag-to-DAW)
    renderer, so an exported pad sounds like the pad. Allocation-free. */
 void MPC3060AudioProcessor::makeTrigger (int slot, int pad, float velocity,
-                                         mpc::VoiceTrigger& t, int varType, float varValue) const
+                                         mpc::VoiceTrigger& t, int varType, float varValue, int key) const
 {
     const auto ps = padStore.read (slot);
 
@@ -394,7 +421,8 @@ void MPC3060AudioProcessor::makeTrigger (int slot, int pad, float velocity,
 
     /* v1.4.1: an imported sample at full sustain still answers DECAY and the
        matrix ENV DECAY route, relative to the length of its slice. */
-    if (const auto* s = samples.get (slot); s != nullptr && s->lengthSeconds > 0.0)
+    if (const auto* s = samples.get (slot); s != nullptr && s->lengthSeconds > 0.0
+                                            && ! (onePad.load (std::memory_order_relaxed) && ps.loopStart >= 0))   // a loop has no length
     {
         double span = (double) juce::jlimit (0.0f, 1.0f, ps.trimEnd)
                     - (double) juce::jlimit (0.0f, 1.0f, ps.trimStart);
@@ -458,6 +486,9 @@ void MPC3060AudioProcessor::makeTrigger (int slot, int pad, float velocity,
         t.warp[i].source = juce::jlimit (0.0f, 1.0f, ps.markers[i].position);
         t.warp[i].target = juce::jlimit (0.0f, 1.0f, ps.markers[i].targetTime);
     }
+
+    if (onePad.load (std::memory_order_relaxed))
+        addOneToTrigger (slot, ps, t, key);
 }
 
 //==============================================================================
@@ -553,7 +584,7 @@ void MPC3060AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
 
     // ---- transport ----------------------------------------------------------
     double bpm = 120.0;
-    double ppqStart = 0.0;
+    double ppqStart = 0.0, barStart = -1.0e9;
     bool hasPpq = false;
     bool playing = false;
 
@@ -571,8 +602,13 @@ void MPC3060AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
             }
 
             playing = pos->getIsPlaying();
+            if (const auto b = pos->getPpqPositionOfLastBarStart(); b.hasValue())
+                barStart = *b;
         }
     }
+    const bool merged = onePad.load (std::memory_order_acquire);
+    if (merged)
+        beginOneBlock (bpm, playing && hasPpq, ppqStart, barStart);
 
     const double samplesPerBeat = currentSampleRate * 60.0 / juce::jlimit (20.0, 999.0, bpm);
     const auto groove = grooveSettings();
@@ -686,13 +722,20 @@ void MPC3060AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
 
         // SECTOR 3060 PAD SOURCE: a main-panel pad may play S-9 instead of (or with) the 3060 pad.
         // It is recorded either way: a track set to S-9 plays it back on the engine.
-        if (trig.mainPanel && ! padSourceClick (programPad, slot, trig.velocity))
+        if (! merged && trig.mainPanel && ! padSourceClick (programPad, slot, trig.velocity))
             continue;
 
         // Clicks never wait for EARLY; LIVE grooves them like live MIDI.
         const int64_t delay = groove.live ? grooveNote (slot, 0, trig.velocity, 0) : 0;
         scheduleNote (sampleClock + delay, slot, trig.velocity, true, trig.varType, trig.varValue);
+        if (merged && trig.mainPanel)
+            uiPadPressed (slot, sampleClock + delay);
+        else if (merged && padNeedsRelease (slot))      // a click elsewhere has no mouse-up
+            scheduleNote (sampleClock + delay + (int64_t) (0.3 * currentSampleRate), slot, 0.0f, false);
     }
+    if (uiUpAfter >= 0 && uiUpAfter == uiTriggerCount)  // a later click already let the first one go
+        uiPadReleased();
+    uiUpAfter = -1;
     uiTriggerCount = 0;
 
     // A click on the main page's S-9 side: recorded when the record track plays S-9, as its MIDI is.
@@ -723,7 +766,7 @@ void MPC3060AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
         // SECTOR 3060: S-9 ROUTE decides which engine (or both) hears it.
         bool toPads = true;
         const int route = s9Route.load (std::memory_order_relaxed);
-        if (routeToS9 (msg, offset, toPads) && seqRuns && msg.isNoteOnOrOff())
+        if ((merged ? routeToKeys (msg, offset, noteVelocity, toPads) : routeToS9 (msg, offset, toPads)) && seqRuns && msg.isNoteOnOrOff())
         {
             // Recording on a track set to S-9: its notes go in as pads 1-64 (note 36 = A01).
             const auto* lm = liveModel.load (std::memory_order_acquire);
@@ -736,7 +779,7 @@ void MPC3060AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
         if (! toPads)
             continue;
         // PAD SOURCE: the notes the pads hear may play S-9 pads / keys instead, or as well.
-        if (! padSourceMidi (msg, offset, route == kS9RouteAll))
+        if (! merged && ! padSourceMidi (msg, offset, route == kS9RouteAll))
             continue;
 
         /* Notes 36-51 play the active bank (as before); 52-99 always reach
@@ -807,7 +850,7 @@ void MPC3060AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
         freePpq += blockBeats;
 
     // ---- what falls due in this block --------------------------------------
-    struct Pending { int offset; int slot; float velocity; bool on; int varType; float varValue; };
+    struct Pending { int offset; int slot; float velocity; bool on; int varType; float varValue; int key; };
     std::array<Pending, kQueueCapacity> pending {};
     int pendingCount = 0;
 
@@ -822,7 +865,7 @@ void MPC3060AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
             if (n.time < blockEnd)
                 pending[(size_t) pendingCount++] = {
                     (int) juce::jlimit ((int64_t) 0, (int64_t) numSamples - 1, n.time - sampleClock),
-                    n.slot, n.velocity, n.on, n.varType, n.varValue };
+                    n.slot, n.velocity, n.on, n.varType, n.varValue, n.key };
             else
                 noteQueue[(size_t) kept++] = n;
         }
@@ -864,21 +907,35 @@ void MPC3060AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     }
 
     int pendingIndex = 0;
+    const bool past = merged && numSamples <= (int) pastL.size();
+    bool pastUsed = false;
+    if (past)
+    {
+        std::fill (pastL.begin(), pastL.begin() + numSamples, 0.0f);
+        std::fill (pastR.begin(), pastR.begin() + numSamples, 0.0f);
+    }
 
     for (int i = 0; i < numSamples; ++i)
     {
+        if (merged && (i & 31) == 0)
+            controlVoices (i, juce::jmin (32, numSamples - i));
+
         while (pendingIndex < pendingCount && pending[(size_t) pendingIndex].offset <= i)
         {
             const auto& e = pending[(size_t) pendingIndex];
 
-            if (e.on)
+            if (merged && e.key < 0 && padAsKey (e.slot, e.velocity, e.on, e.offset, e.varType, e.varValue))
             {
-                triggerVoice (e.slot, e.velocity, e.varType, e.varValue);
+                // a pad that is a key: KEYS plays it
+            }
+            else if (e.on)
+            {
+                triggerVoice (e.slot, e.velocity, e.varType, e.varValue, e.key);
             }
             else
             {
                 for (auto& v : voices)
-                    if (v.active && v.slot == e.slot)
+                    if (v.active && v.slot == e.slot && v.keyNote == e.key)
                         v.noteOff();
             }
 
@@ -905,6 +962,11 @@ void MPC3060AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
                 aux[(size_t) ((v.output - 1) * 2)][i] += al;
                 aux[(size_t) ((v.output - 1) * 2 + 1)][i] += ar;
             }
+            else if (v.output < 0 && past)
+            {
+                v.render (ctx, pastL[(size_t) i], pastR[(size_t) i]);
+                pastUsed = true;
+            }
             else
             {
                 v.render (ctx, l, r);
@@ -917,6 +979,12 @@ void MPC3060AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
             {
                 aux[(size_t) ((output - 1) * 2)][i] += sl;
                 aux[(size_t) ((output - 1) * 2 + 1)][i] += sr;
+            }
+            else if (output < 0 && past)
+            {
+                pastL[(size_t) i] += sl;
+                pastR[(size_t) i] += sr;
+                pastUsed = true;
             }
             else
             {
@@ -1027,6 +1095,20 @@ void MPC3060AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     // SECTOR 3060: the S-9 engine with its own machines, before the shared limiter.
     if (! s9Through)
         renderS9 (numSamples, sampleClock, outL, outR, false);
+
+    // The pads that go past the bus, where the S-9 does.
+    if (pastUsed)
+        for (int i = 0; i < numSamples; ++i)
+        {
+            outL[i] += pastL[(size_t) i];
+            if (outR != outL)
+                outR[i] += pastR[(size_t) i];
+        }
+    if (merged)
+    {
+        takeS9PageNotes (sampleClock + numSamples);
+        endOneBlock (numSamples);
+    }
 
     // v1.6.0: the whole mix on the REFERENCE SYSTEM, then the limiter.
     processReferenceSystem (outL, outR, numSamples);
@@ -1154,7 +1236,7 @@ void MPC3060AudioProcessor::loadNamModelFromData (const juce::String& fileName,
         return;
     }
 
-    auto modelsDir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+    auto modelsDir = userDocuments()
                          .getChildFile ("SECTOR3060")
                          .getChildFile ("Models");
 
@@ -1287,7 +1369,7 @@ void MPC3060AudioProcessor::loadNamModelFromFile (const juce::File& file)
 //==============================================================================
 juce::File MPC3060AudioProcessor::getSampleDirectory() const
 {
-    auto dir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+    auto dir = userDocuments()
                    .getChildFile ("SECTOR3060")
                    .getChildFile ("Samples");
 
@@ -1314,7 +1396,7 @@ bool MPC3060AudioProcessor::isPadMissing (int pad) const noexcept
 }
 
 std::unique_ptr<mpc::SampleData> MPC3060AudioProcessor::loadSampleFile (const juce::File& file,
-                                                                      juce::String& error)
+                                                                      juce::String& error, bool stereo)
 {
     std::unique_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (file));
 
@@ -1347,6 +1429,20 @@ std::unique_ptr<mpc::SampleData> MPC3060AudioProcessor::loadSampleFile (const ju
     data->fileName = file.getFileName();
     data->buffer.setSize (1, (int) length);
     data->buffer.clear();
+    if (stereo && reader->numChannels > 1)
+        data->sides.setSize (2, (int) length);
+    {
+        // Its root and loop, from the WAV's smpl chunk.
+        const auto& md = reader->metadataValues;
+        auto value = [&md] (const char* key, int fallback) { return md.containsKey (key) ? md[key].getIntValue() : fallback; };
+        data->rootNote = juce::jlimit (0, 127, value ("MidiUnityNote", 60));
+        if (value ("NumSampleLoops", 0) > 0)
+        {
+            data->loopStart = juce::jlimit (0, (int) length - 1, value ("Loop0Start", 0));
+            data->loopEnd = juce::jlimit (0, (int) length - 1, value ("Loop0End", 0));
+            data->loopType = value ("Loop0Type", 0) == 1 ? 1 : 0;
+        }
+    }
 
     constexpr int readBlockSize = 8192;
     juce::AudioBuffer<float> temp (2, readBlockSize);
@@ -1371,6 +1467,9 @@ std::unique_ptr<mpc::SampleData> MPC3060AudioProcessor::loadSampleFile (const ju
                 v = 0.5f * (v + right[i]);
             dest[output + i] = v;
         }
+        if (data->hasSides())
+            for (int c = 0; c < 2; ++c)
+                data->sides.copyFrom (c, output, temp, c, 0, n);
 
         output += n;
         position += n;
@@ -1384,21 +1483,25 @@ void MPC3060AudioProcessor::installSampleAsync (int slot, const juce::File& file
                                                 const juce::String& displayName,
                                                 const juce::String& libraryRef,
                                                 std::function<void (mpc::PadSnapshot&)> adjust,
-                                                std::function<void (const mpc::SampleData*)> installedFn)
+                                                std::function<void (const mpc::SampleData*)> installedFn,
+                                                bool restoring)
 {
+    // A new sound plays in stereo when it is; a saved pad as it was saved.
+    const bool merged = onePad.load();
+    const bool stereo = merged && (! restoring || padStore.read (slot).stereo);
     auto alive = aliveFlag;
     pendingInstalls.fetch_add (1);
 
-    importPool.addJob ([this, alive, slot, file, displayName, libraryRef, adjust, installedFn]
+    importPool.addJob ([this, alive, slot, file, displayName, libraryRef, adjust, installedFn, restoring, merged, stereo]
     {
         juce::String error;
-        auto data = loadSampleFile (file, error);
+        auto data = loadSampleFile (file, error, stereo);
 
         if (! alive->load (std::memory_order_acquire))
             return;
 
         juce::MessageManager::callAsync ([this, alive, slot, data = std::move (data),
-                                          displayName, libraryRef, file, error, adjust, installedFn]() mutable
+                                          displayName, libraryRef, file, error, adjust, installedFn, restoring, merged]() mutable
         {
             if (! alive->load (std::memory_order_acquire))
                 return;
@@ -1420,10 +1523,19 @@ void MPC3060AudioProcessor::installSampleAsync (int slot, const juce::File& file
             const bool installed = raw != nullptr;
             missing[(size_t) slot].store (! installed, std::memory_order_relaxed);
 
-            if (installed)
+            if (installed && restoring)
+            {
+                // The pad's envelope, loop and the rest came with the project.
+                if (installedFn)
+                    installedFn (raw);
+                afterOnePadChange();
+            }
+            else if (installed)
             {
                 padStore.mutate (slot, [&] (mpc::PadSnapshot& ps)
                 {
+                    if (merged)
+                        mpc::PadStateStore::leaveKit (ps, slot);
                     ps.setName (displayName);
                     mpc::PadSnapshot::setText (ps.fileName, sizeof (ps.fileName), file.getFileName());
                     mpc::PadSnapshot::setText (ps.sampleRef, sizeof (ps.sampleRef), libraryRef);
@@ -1431,12 +1543,18 @@ void MPC3060AudioProcessor::installSampleAsync (int slot, const juce::File& file
                        whole file is audible; the user can lower it in ENV. */
                     ps.envSustain = 1.0f;
                     ps.ownDecay = false;
+                    if (merged)
+                    {
+                        ps.stereo = raw->hasSides();
+                        adoptLoop (ps, raw->loopStart, raw->loopEnd, raw->loopType, 0, raw->rootNote);
+                    }
                     if (adjust)
                         adjust (ps);
                 });
 
                 if (installedFn)
                     installedFn (raw);
+                afterOnePadChange();
             }
         });
     });
@@ -1539,6 +1657,8 @@ juce::File MPC3060AudioProcessor::renderSlotToWav (int slot, const juce::File& d
     mpc::VoiceTrigger t;
     makeTrigger (slot, slot % kNumPads, 1.0f, t);
     t.followLive = false;
+    t.loopStart = t.loopEnd = -1;                       // once through, as PRINT does
+    const bool past = t.output < 0;                     // a pad that goes past the MPC's bus
 
     // A pad with ANVIL on is exported through its strip, with the ring after it.
     const auto anvil = padStore.read (slot).anvil;
@@ -1546,8 +1666,15 @@ juce::File MPC3060AudioProcessor::renderSlotToWav (int slot, const juce::File& d
     if (anvil.on)
         t.strip = 0;
 
-    auto voice = std::make_unique<mpc::Voice>();
+    const bool sides = t.one && ! anvil.on && padStore.read (slot).stereo && t.sample != nullptr && t.sample->hasSides();
+    auto voice = std::make_unique<mpc::Voice>(), right2 = std::make_unique<mpc::Voice>();
+    t.side = sides ? 0 : -1;
     voice->trigger (t, sr);
+    if (sides)
+    {
+        t.side = 1;
+        right2->trigger (t, sr);
+    }
     if (anvil.on)
     {
         strip->reset();
@@ -1566,12 +1693,14 @@ juce::File MPC3060AudioProcessor::renderSlotToWav (int slot, const juce::File& d
     left.reserve ((size_t) (sr * 2.0));
     right.reserve ((size_t) (sr * 2.0));
 
-    while ((voice->active || strip->active) && (int) left.size() < maxFrames)
+    while ((voice->active || right2->active || strip->active) && (int) left.size() < maxFrames)
     {
         ctx.jitterFactor = jitterSource.next (p.jitterPct);
         voice->prepareBlock (ctx);
+        if (right2->active)
+            right2->prepareBlock (ctx);
 
-        for (int i = 0; i < kBlock && (voice->active || strip->active); ++i)
+        for (int i = 0; i < kBlock && (voice->active || right2->active || strip->active); ++i)
         {
             float l = 0.0f, r = 0.0f;
             if (strip->active)
@@ -1583,7 +1712,10 @@ juce::File MPC3060AudioProcessor::renderSlotToWav (int slot, const juce::File& d
                 r = y * strip->gainR;
             }
             else
-                voice->render (ctx, l, r);
+            {
+                if (voice->active)  voice->render (ctx, l, r);
+                if (right2->active) right2->render (ctx, l, r);
+            }
             left.push_back (l);
             right.push_back (r);
         }
@@ -1625,6 +1757,8 @@ juce::File MPC3060AudioProcessor::renderSlotToWav (int slot, const juce::File& d
         float l = left[(size_t) i];
         float r = right[(size_t) i];
 
+        if (! past)
+        {
         driveStage.process (l, r);
         dac.processDac (l, r);
 
@@ -1636,6 +1770,7 @@ juce::File MPC3060AudioProcessor::renderSlotToWav (int slot, const juce::File& d
 
         tone.process (l, r, p.engineMode);
         lowpass.process (l, r);
+        }
         ceilingLimiter.process (l, r);
 
         left[(size_t) i] = l;
@@ -1696,7 +1831,7 @@ juce::StringArray MPC3060AudioProcessor::exportSlotsForDrag (const juce::Array<i
 {
     juce::StringArray files;
 
-    auto root = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+    auto root = userDocuments()
                     .getChildFile ("SECTOR3060")
                     .getChildFile ("Export");
 
@@ -1749,8 +1884,8 @@ std::vector<juce::File> MPC3060AudioProcessor::resolveAbletonRefs (const std::ve
     /* Where Live keeps samples on Windows: the user's Ableton folder (User
        Library, Factory Packs) and ProgramData (Core Library). */
     juce::Array<juce::File> roots;
-    roots.add (juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Ableton"));
-    roots.add (juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+    roots.add (userDocuments().getChildFile ("Ableton"));
+    roots.add (userDocuments()
                    .getChildFile ("Ableton").getChildFile ("User Library"));
     roots.add (juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Ableton"));
     roots.add (juce::File::getSpecialLocation (juce::File::commonApplicationDataDirectory).getChildFile ("Ableton"));
@@ -1836,17 +1971,17 @@ std::vector<juce::File> MPC3060AudioProcessor::resolveAbletonRefs (const std::ve
 //==============================================================================
 
 void MPC3060AudioProcessor::scheduleNote (int64_t time, int slot, float velocity, bool on,
-                                          int varType, float varValue, bool fromSeq)
+                                          int varType, float varValue, bool fromSeq, int key)
 {
     if (noteQueueCount >= kQueueCapacity)
     {
         // Queue full (pathological MIDI flood): play now rather than drop.
         if (on)
-            triggerVoice (slot, velocity, varType, varValue);
+            triggerVoice (slot, velocity, varType, varValue, key);
         return;
     }
 
-    noteQueue[(size_t) noteQueueCount++] = { time, slot, velocity, on, varType, varValue, fromSeq };
+    noteQueue[(size_t) noteQueueCount++] = { time, slot, velocity, on, varType, varValue, fromSeq, key };
 }
 
 mpc::GrooveSettings MPC3060AudioProcessor::grooveSettings() const noexcept
@@ -2044,7 +2179,7 @@ juce::File MPC3060AudioProcessor::exportGrooveFile()
         << "\t</Groove>\n"
         << "</Ableton>\n";
 
-    auto dir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+    auto dir = userDocuments()
                    .getChildFile ("SECTOR3060").getChildFile ("Grooves");
     dir.createDirectory();
 
@@ -2061,6 +2196,7 @@ void MPC3060AudioProcessor::clearPad (int pad)
     pad = juce::jlimit (0, kNumPads - 1, pad);
     const int slot = activeSlotBase() + pad;
 
+    keepForUndo ("clear pad " + juce::String (pad + 1), { slot });
     samples.clear (slot);
     missing[(size_t) slot].store (false, std::memory_order_relaxed);
 
@@ -2070,11 +2206,18 @@ void MPC3060AudioProcessor::clearPad (int pad)
         std::memset (ps.fileName, 0, sizeof (ps.fileName));
         ps.envSustain = 0.0f;
         ps.ownDecay = false;
+        adoptLoop (ps, -1, -1, 0, 0, 60);
     });
+    afterOnePadChange();
 }
 
 void MPC3060AudioProcessor::clearAllPads()
 {
+    {
+        std::vector<int> all;
+        for (int slot = 0; slot < mpc::kNumSlots; ++slot) all.push_back (slot);
+        keepForUndo ("clear all pads", all);
+    }
     samples.clearAll();
 
     for (auto& m : missing)
@@ -2087,7 +2230,9 @@ void MPC3060AudioProcessor::clearAllPads()
             std::memset (ps.fileName, 0, sizeof (ps.fileName));
             ps.envSustain = 0.0f;
             ps.ownDecay = false;
+            adoptLoop (ps, -1, -1, 0, 0, 60);
         });
+    afterOnePadChange();
 }
 
 //==============================================================================
@@ -2160,6 +2305,7 @@ juce::var MPC3060AudioProcessor::getSnapshot()
     root->setProperty ("padMemory", juce::var (*padMemoryArr));
     addPadSourceSnapshot (*root);
     addS9FaceSnapshot (*root);
+    addOnePadSnapshot (*root);
     root->setProperty ("loadedCount", loadedCount);
     root->setProperty ("totalLoaded", samples.installedCount());
     root->setProperty ("padState", makePadStateJson (base + selected));
@@ -2223,6 +2369,7 @@ juce::var MPC3060AudioProcessor::makePadStateJson (int slot) const
     o->setProperty ("padDecayMs", (ps.elasticMemory || ps.ownDecay)
                                      ? mpc::padDecayNow (ps, p)
                                      : juce::jlimit (20.0f, 4000.0f, liveDecay));
+    addOnePadState (*o, slot);
     o->setProperty ("envAttackMs", ps.envAttackMs);
     o->setProperty ("envSustain", ps.envSustain);
     o->setProperty ("envReleaseMs", ps.envReleaseMs);
@@ -2296,7 +2443,7 @@ juce::var MPC3060AudioProcessor::setPadState (int pad, const juce::var& state)
         ps.reverse = state.hasProperty ("reverse") ? (bool) state.getProperty ("reverse", false) : ps.reverse;
         ps.padTuning = juce::jlimit (-24.0f, 24.0f, readFloat (state.getProperty ("padTuning", {}), ps.padTuning));
         ps.padDecay = juce::jlimit (0.25f, 4.0f, readFloat (state.getProperty ("padDecay", {}), ps.padDecay));
-        ps.padGainDb = juce::jlimit (-24.0f, 6.0f, readFloat (state.getProperty ("padGainDb", {}), ps.padGainDb));
+        ps.padGainDb = juce::jlimit (-48.0f, 6.0f, readFloat (state.getProperty ("padGainDb", {}), ps.padGainDb));
         ps.padPan = juce::jlimit (-1.0f, 1.0f, readFloat (state.getProperty ("padPan", {}), ps.padPan));
         ps.chokeGroup = juce::jlimit (0, 16, (int) readFloat (state.getProperty ("chokeGroup", {}), (float) ps.chokeGroup));
         ps.output = juce::jlimit (0, mpc::kNumAuxOuts, (int) readFloat (state.getProperty ("output", {}), (float) ps.output));
@@ -2332,10 +2479,10 @@ juce::var MPC3060AudioProcessor::setPadState (int pad, const juce::var& state)
         }
 
         ps.pitchSemis = juce::jlimit (-36.0f, 36.0f, readFloat (state.getProperty ("padPitchSemis", {}), ps.pitchSemis));
-        ps.decayMs = juce::jlimit (20.0f, 4000.0f, readFloat (state.getProperty ("padDecayMs", {}), ps.decayMs));
-        ps.envAttackMs = juce::jlimit (0.0f, 2000.0f, readFloat (state.getProperty ("envAttackMs", {}), ps.envAttackMs));
+        ps.decayMs = juce::jlimit (20.0f, 8000.0f, readFloat (state.getProperty ("padDecayMs", {}), ps.decayMs));
+        ps.envAttackMs = juce::jlimit (0.0f, 4000.0f, readFloat (state.getProperty ("envAttackMs", {}), ps.envAttackMs));
         ps.envSustain = juce::jlimit (0.0f, 1.0f, readFloat (state.getProperty ("envSustain", {}), ps.envSustain));
-        ps.envReleaseMs = juce::jlimit (1.0f, 4000.0f, readFloat (state.getProperty ("envReleaseMs", {}), ps.envReleaseMs));
+        ps.envReleaseMs = juce::jlimit (0.0f, 8000.0f, readFloat (state.getProperty ("envReleaseMs", {}), ps.envReleaseMs));
         ps.swingMode = juce::jlimit (0, 2, (int) readFloat (state.getProperty ("swingMode", {}), (float) ps.swingMode));
         ps.swingPct = juce::jlimit (50.0f, 75.0f, readFloat (state.getProperty ("padSwingPct", {}), ps.swingPct));
         ps.nudgeTicks = juce::jlimit (-12, 12, (int) std::lround (readFloat (state.getProperty ("nudgeTicks", {}), (float) ps.nudgeTicks)));
@@ -2360,7 +2507,9 @@ juce::var MPC3060AudioProcessor::setPadState (int pad, const juce::var& state)
 
             ps.markerCount = count;
         }
+        readOnePadState (state, ps);
     });
+    afterOnePadChange();
 
     return getPadState (pad);
 }
@@ -2593,6 +2742,23 @@ void MPC3060AudioProcessor::writePadState (const mpc::PadSnapshot& s, juce::Valu
         for (const auto& spec : mpc::anvilSpecs())
             target.setProperty ("anvil_" + juce::String (spec.id), s.anvil.*(spec.value), nullptr);
     }
+    if (onePad.load())
+    {
+        target.setProperty ("throughDac", s.throughDac, nullptr);
+        target.setProperty ("throughBus", s.throughBus, nullptr);
+        target.setProperty ("stereo", s.stereo, nullptr);
+        target.setProperty ("padCutoff", s.padCutoff, nullptr);
+        target.setProperty ("padReso", s.padReso, nullptr);
+        target.setProperty ("velCut", s.velCut, nullptr);
+        target.setProperty ("velLevel", s.velLevel, nullptr);
+        target.setProperty ("rootNote", s.rootNote, nullptr);
+        target.setProperty ("loopStart", s.loopStart, nullptr);
+        target.setProperty ("loopEnd", s.loopEnd, nullptr);
+        target.setProperty ("loopType", s.loopType, nullptr);
+        target.setProperty ("dwellMs", s.dwellMs, nullptr);
+        target.setProperty ("keyOn", s.keyOn, nullptr);
+        target.setProperty ("keyNote", s.keyNote, nullptr);
+    }
     target.setProperty ("markerCount", s.markerCount, nullptr);
 
     for (int i = 0; i < s.markerCount; ++i)
@@ -2624,7 +2790,7 @@ void MPC3060AudioProcessor::readPadState (const juce::ValueTree& source, mpc::Pa
     s.reverse = (bool) source.getProperty ("reverse", s.reverse);
     s.padTuning = juce::jlimit (-24.0f, 24.0f, get ("padTuning", s.padTuning));
     s.padDecay = juce::jlimit (0.25f, 4.0f, get ("padDecay", s.padDecay));
-    s.padGainDb = juce::jlimit (-24.0f, 6.0f, get ("padGainDb", s.padGainDb));
+    s.padGainDb = juce::jlimit (-48.0f, 6.0f, get ("padGainDb", s.padGainDb));
     s.padPan = juce::jlimit (-1.0f, 1.0f, get ("padPan", s.padPan));
     s.chokeGroup = juce::jlimit (0, 16, (int) get ("chokeGroup", (float) s.chokeGroup));
     s.output = juce::jlimit (0, mpc::kNumAuxOuts, (int) get ("output", (float) s.output));
@@ -2649,7 +2815,7 @@ void MPC3060AudioProcessor::readPadState (const juce::ValueTree& source, mpc::Pa
     }
 
     s.pitchSemis = juce::jlimit (-36.0f, 36.0f, get ("padPitchSemis", s.pitchSemis));
-    s.decayMs = juce::jlimit (20.0f, 4000.0f, get ("padDecayMs", s.decayMs));
+    s.decayMs = juce::jlimit (20.0f, 8000.0f, get ("padDecayMs", s.decayMs));
     s.ownDecay = (bool) source.getProperty ("ownDecay", false);
 
     /* Sessions before 1.7 have no knob positions: take the ones they load
@@ -2662,8 +2828,8 @@ void MPC3060AudioProcessor::readPadState (const juce::ValueTree& source, mpc::Pa
     s.refDecayMs = get ("refDecayMs", s.refDecayMs);
     s.refMatrixDest = (int) source.getProperty ("refMatrixDest", s.refMatrixDest);
     s.refMatrixAmount = get ("refMatrixAmount", s.refMatrixAmount);
-    s.envAttackMs = juce::jlimit (0.0f, 2000.0f, get ("envAttackMs", s.envAttackMs));
-    s.envReleaseMs = juce::jlimit (1.0f, 4000.0f, get ("envReleaseMs", s.envReleaseMs));
+    s.envAttackMs = juce::jlimit (0.0f, 4000.0f, get ("envAttackMs", s.envAttackMs));
+    s.envReleaseMs = juce::jlimit (0.0f, 8000.0f, get ("envReleaseMs", s.envReleaseMs));
     s.swingMode = juce::jlimit (0, 2, (int) get ("swingMode", (float) s.swingMode));
     s.swingPct = juce::jlimit (50.0f, 75.0f, get ("padSwingPct", s.swingPct));
     s.nudgeTicks = juce::jlimit (-12, 12, (int) std::lround (get ("nudgeTicks", (float) s.nudgeTicks)));
@@ -2682,6 +2848,22 @@ void MPC3060AudioProcessor::readPadState (const juce::ValueTree& source, mpc::Pa
     s.anvil.on = (bool) source.getProperty ("anvilOn", false);
     for (const auto& spec : mpc::anvilSpecs())
         mpc::setAnvilValue (s.anvil, spec, (double) source.getProperty ("anvil_" + juce::String (spec.id), spec.def));
+
+    // One sound per pad: a pad saved before has none of these and stays as it was.
+    s.throughDac = (bool) source.getProperty ("throughDac", false);
+    s.throughBus = (bool) source.getProperty ("throughBus", true);
+    s.stereo = (bool) source.getProperty ("stereo", false);
+    s.padCutoff = juce::jlimit (20.0f, 20000.0f, get ("padCutoff", 20000.0));
+    s.padReso = juce::jlimit (0.0f, 1.0f, get ("padReso", 0.0));
+    s.velCut = juce::jlimit (0.0f, 1.0f, get ("velCut", 0.0));
+    s.velLevel = juce::jlimit (0.0f, 1.0f, get ("velLevel", 1.0));
+    s.rootNote = juce::jlimit (0, 127, (int) source.getProperty ("rootNote", 60));
+    s.loopStart = juce::jmax (-1, (int) source.getProperty ("loopStart", -1));
+    s.loopEnd = juce::jmax (-1, (int) source.getProperty ("loopEnd", -1));
+    s.loopType = juce::jlimit (0, 3, (int) source.getProperty ("loopType", 0));
+    s.dwellMs = juce::jmax (0, (int) source.getProperty ("dwellMs", 0));
+    s.keyOn = (bool) source.getProperty ("keyOn", false);
+    s.keyNote = juce::jlimit (0, 127, (int) source.getProperty ("keyNote", 60));
 
     s.markerCount = juce::jlimit (0, mpc::kMaxMarkers, (int) get ("markerCount", 0.0f));
 
@@ -2719,7 +2901,7 @@ void MPC3060AudioProcessor::restoreSamplesFromState()
             continue;
         }
 
-        installSampleAsync (slot, file, ps.nameString(), ref);
+        installSampleAsync (slot, file, ps.nameString(), ref, nullptr, nullptr, true);
     }
 }
 
@@ -2862,6 +3044,7 @@ void MPC3060AudioProcessor::setStateInformation (const void* data, int sizeInByt
                                 params.matrixAmount->load (std::memory_order_relaxed));
 
     restoreSamplesFromState();
+    finishOnePadLoad (apvts.state);
 }
 
 //==============================================================================

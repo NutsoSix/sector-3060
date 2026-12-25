@@ -28,8 +28,12 @@ struct SampleData
     static constexpr int kPeakBuckets = 2048;
 
     juce::AudioBuffer<float> buffer;   // mono, source rate
+    juce::AudioBuffer<float> sides;    // left and right, only for a pad that plays in stereo
+    int rootNote = 60, loopStart = -1, loopEnd = -1, loopType = 0, dwellMs = 0;   // as its file or disk says
     double sourceRate = 48000.0;
     double lengthSeconds = 0.0;
+    const SampleData* renderedFrom = nullptr;   // a copy as the S-9's DAC stores it: of this sample
+    const SampleData* original() const noexcept { return renderedFrom != nullptr ? renderedFrom : this; }
     juce::String name;                 // display name (no extension)
     juce::String fileName;             // original file name for display
     juce::String reference;            // copy-managed file name inside the library
@@ -38,6 +42,8 @@ struct SampleData
     std::vector<float> peakMax;
 
     const float* data() const noexcept { return buffer.getReadPointer (0); }
+    bool hasSides() const noexcept { return sides.getNumChannels() == 2; }
+    const float* data (int side) const noexcept { return side >= 0 && hasSides() ? sides.getReadPointer (side) : buffer.getReadPointer (0); }
     int numSamples() const noexcept { return buffer.getNumSamples(); }
 };
 
@@ -147,6 +153,20 @@ struct PadSnapshot
 
     /* v1.5.0: separate output, 0 = MAIN, 1 … 8 = OUT 2 … 9. */
     int   output = 0;
+
+    /* One sound per pad: what the S-9 adds. An older project or program file has none of
+       these; its pads stay past the S-9's DAC and mono, as they were. */
+    bool  throughDac = false;       // the S-9's preamp, DAC and output level
+    bool  throughBus = true;        // the MPC's drive, DAC, NAM and filter
+    bool  stereo = false;
+    float padCutoff = 20000.0f;
+    float padReso = 0.0f;
+    float velCut = 0.0f;
+    float velLevel = 1.0f;
+    int   rootNote = 60;
+    int   loopStart = -1, loopEnd = -1, loopType = 0, dwellMs = 0;   // frames of the sample
+    bool  keyOn = false;            // the pad plays one key of the KEYS instrument
+    int   keyNote = 60;
 
     /* The ANVIL page: Anvil's sound controls on this pad (AnvilStrip.h). Off = untouched. */
     AnvilSettings anvil;
@@ -262,6 +282,32 @@ private:
         }
     }
 
+public:
+    static float kitTune (int pad)
+    {
+        static const float tune[kNumPads] = { 0.0f, 2.0f, -12.0f, -5.0f, 0.0f, 5.0f, 0.0f, 3.0f,
+                                              0.0f, 0.0f, -2.0f, 4.0f, -3.0f, 0.0f, 3.0f, 7.0f };
+        return tune[pad % kNumPads];
+    }
+
+    static float kitPan (int pad)
+    {
+        static const float pan[kNumPads] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, -0.2f, 0.1f, -0.1f,
+                                             0.25f, -0.25f, 0.15f, -0.3f, -0.35f, 0.0f, 0.35f, 0.25f };
+        return pan[pad % kNumPads];
+    }
+
+    /* The first sound on a pad of the built-in kit: that drum's tuning and pan are not the sound's.
+       Settings the user turned stay. Call before the pad gets its sampleRef. */
+    static void leaveKit (PadSnapshot& p, int slot)
+    {
+        if (p.sampleRef[0] != 0)
+            return;
+        if (p.padTuning == kitTune (slot)) p.padTuning = 0.0f;
+        if (p.padPan == kitPan (slot)) p.padPan = 0.0f;
+    }
+
+private:
     static void initDefaults (std::array<PadSnapshot, kNumSlots>& target)
     {
         for (int slot = 0; slot < kNumSlots; ++slot)
@@ -277,17 +323,13 @@ private:
             static const float decayMul[kNumPads] =
                 { 1.0f, 0.9f, 1.6f, 1.9f, 1.0f, 0.55f, 0.75f, 0.6f,
                   0.35f, 0.8f, 0.3f, 0.45f, 0.9f, 0.8f, 0.7f, 1.4f };
-            static const float tune[kNumPads] =
-                { 0.0f, 2.0f, -12.0f, -5.0f, 0.0f, 5.0f, 0.0f, 3.0f,
-                  0.0f, 0.0f, -2.0f, 4.0f, -3.0f, 0.0f, 3.0f, 7.0f };
-            static const float pan[kNumPads] =
-                { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, -0.2f, 0.1f, -0.1f,
-                  0.25f, -0.25f, 0.15f, -0.3f, -0.35f, 0.0f, 0.35f, 0.25f };
 
             p.padDecay = decayMul[pad];
-            p.padTuning = tune[pad];
-            p.padPan = pan[pad];
+            p.padTuning = kitTune (pad);
+            p.padPan = kitPan (pad);
             p.trimEnd = 1.0f;
+            p.throughDac = true;
+            p.keyNote = 60 + pad;
         }
     }
 
@@ -322,7 +364,7 @@ public:
         if (slot < 0 || slot >= (int) slots.size() || sample == nullptr)
             return nullptr;
 
-        const size_t bytes = (size_t) juce::jmax (1, sample->numSamples()) * sizeof (float);
+        const size_t bytes = (size_t) juce::jmax (1, sample->numSamples()) * sizeof (float) * (sample->hasSides() ? 3 : 1);
 
         if (arena.size() >= kMaxEntries || totalBytes + bytes > kMaxTotalBytes)
             return nullptr;

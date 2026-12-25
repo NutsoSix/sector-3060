@@ -8,6 +8,7 @@
    ============================================================================= */
 
 #include "PluginProcessor.h"
+#include "UserFolder.h"
 #include "dsp/DiskEnvelope.h"
 
 #include <juce_cryptography/juce_cryptography.h>
@@ -48,7 +49,7 @@ bool argBool (const juce::var& a, const char* key, bool fallback)
 
 juce::File userFolder (const char* name)
 {
-    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+    return userDocuments()
                .getChildFile ("SECTOR3060").getChildFile (name);
 }
 
@@ -83,16 +84,6 @@ void MPC3060AudioProcessor::pushUndo()
     if (undoStack.size() > 64)
         undoStack.erase (undoStack.begin());
     redoStack.clear();
-}
-
-template <typename Fn>
-void MPC3060AudioProcessor::editModel (Fn&& fn, bool undoable)
-{
-    if (undoable)
-        pushUndo();
-
-    fn (model);
-    publishModel();
 }
 
 //==============================================================================
@@ -358,9 +349,16 @@ void MPC3060AudioProcessor::renderSeqBlock (double ppq, double blockBeats, doubl
                         {
                             // SECTOR 3060: pads 1-64 play the S-9 engine on notes 36-99;
                             // a one-shot gets a 16th-note length.
-                            queueS9Note (at, 36 + h.pad, h.velocity, true);
                             const double len = h.durTicks > 0.0 ? h.durTicks / seq::kPpq : 0.25;
-                            queueS9Note (at + juce::jmax ((int64_t) 1, (int64_t) std::llround (len * spb)), 36 + h.pad, 0.0f, false);
+                            const int64_t off = at + juce::jmax ((int64_t) 1, (int64_t) std::llround (len * spb));
+                            if (onePad.load (std::memory_order_relaxed))        // one pad: the track plays KEYS
+                            {
+                                playKey (at, 36 + h.pad, h.velocity, true, true);
+                                playKey (off, 36 + h.pad, 0.0f, false, true);
+                                return;
+                            }
+                            queueS9Note (at, 36 + h.pad, h.velocity, true);
+                            queueS9Note (off, 36 + h.pad, 0.0f, false);
                             return;
                         }
 
@@ -370,6 +368,8 @@ void MPC3060AudioProcessor::renderSeqBlock (double ppq, double blockBeats, doubl
                         if (h.durTicks > 0.0)
                             scheduleNote (at + (int64_t) std::llround (h.durTicks / seq::kPpq * spb),
                                           slot, 0.0f, false, -1, 0.0f, true);
+                        else if (padNeedsRelease (slot))        // a loop or a key: a 16th note
+                            scheduleNote (at + (int64_t) std::llround (0.25 * spb), slot, 0.0f, false, -1, 0.0f, true);
                     });
             }
         }
@@ -460,7 +460,8 @@ void MPC3060AudioProcessor::renderClick (float* outL, float* outR, int numSample
 void MPC3060AudioProcessor::timerCallback()
 {
     drainRecorded();
-    syncPadSourceFromEngine();   // SECTOR 3060: PAD SOURCE follows the S-9 PADS / KEYS switch
+    if (onePad.load()) { syncOnePad(); serviceDac(); }
+    else syncPadSourceFromEngine();   // SECTOR 3060: PAD SOURCE follows the S-9 PADS / KEYS switch
 
     const juce::ScopedLock sl (modelLock);
     const auto now = juce::Time::getMillisecondCounter();
@@ -633,10 +634,12 @@ void MPC3060AudioProcessor::copyProgram (int from, int to)
         all[(size_t) b] = all[(size_t) a];
         samples.alias (b, samples.get (a));
         missing[(size_t) b].store (missing[(size_t) a].load());
+        setOneModText (b, oneModText (a));
     }
 
     padStore.publishAll (all);
     model.programNames[(size_t) to] = model.programNames[(size_t) from] + " COPY";
+    afterOnePadChange();
     publishModel();
 }
 
@@ -658,9 +661,11 @@ void MPC3060AudioProcessor::clearProgram (int program)
         all[(size_t) slot] = fresh[(size_t) slot];
         samples.clear (slot);
         missing[(size_t) slot].store (false);
+        setOneModText (slot, {});
     }
 
     padStore.publishAll (all);
+    afterOnePadChange();
 }
 
 juce::var MPC3060AudioProcessor::saveProgramFile (int program)
@@ -683,6 +688,8 @@ juce::var MPC3060AudioProcessor::saveProgramFile (int program)
         juce::ValueTree pad ("PAD");
         pad.setProperty ("index", p, nullptr);
         writePadState (all[(size_t) (program * kSlotsPerProgram + p)], pad);
+        if (const auto mod = oneModText (program * kSlotsPerProgram + p); mod.isNotEmpty())
+            pad.setProperty ("mod", mod, nullptr);
 
         // A path to the library copy, so the file can be moved between projects.
         const auto ref = juce::String::fromUTF8 (all[(size_t) (program * kSlotsPerProgram + p)].sampleRef);
@@ -731,6 +738,7 @@ juce::var MPC3060AudioProcessor::loadProgramFile (int program, const juce::File&
 
         const int slot = program * kSlotsPerProgram + index;
         readPadState (pad, all[(size_t) slot]);
+        setOneModText (slot, pad.getProperty ("mod", {}).toString());
 
         const auto ref = pad.getProperty ("sampleRef", {}).toString();
         if (ref.isEmpty())
@@ -754,7 +762,8 @@ juce::var MPC3060AudioProcessor::loadProgramFile (int program, const juce::File&
     padStore.publishAll (all);
 
     for (const auto& l : loads)
-        installSampleAsync (l.slot, l.file, l.name, l.ref);
+        installSampleAsync (l.slot, l.file, l.name, l.ref, nullptr, nullptr, true);
+    afterOnePadChange();
 
     model.programNames[(size_t) program] = root.getProperty ("name", file.getFileNameWithoutExtension())
                                                .toString().substring (0, kProgramNameMax);
@@ -1363,6 +1372,9 @@ juce::var MPC3060AudioProcessor::seqCommand (const juce::String& cmd, const juce
     if (cmd.startsWith ("lib"))
         return libraryCommand (cmd, a);
 
+    if (cmd.startsWith ("one"))
+        return onePadCommand (cmd, a);   // one sound per pad: KEYS, MERGE, the disk program's strip
+
     if (cmd == "s9Load")
         return s9Load (a);   // SECTOR 3060: LIBRARY -> the S-9 engine
 
@@ -1653,6 +1665,11 @@ juce::var MPC3060AudioProcessor::loadLiveKit (LiveKit kit, int program, int star
                         PadSnapshot::setText (ps.fileName, sizeof (ps.fileName), owned.getFileName());
                         PadSnapshot::setText (ps.sampleRef, sizeof (ps.sampleRef), libraryRef);
                         ps.envSustain = 1.0f;
+                        if (onePad.load())
+                        {
+                            ps.stereo = raw->hasSides();
+                            adoptLoop (ps, raw->loopStart, raw->loopEnd, raw->loopType, 0, raw->rootNote);
+                        }
                         adjust (ps);
                     });
                 }

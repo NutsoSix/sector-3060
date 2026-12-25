@@ -78,6 +78,20 @@ juce::var MPC3060AudioProcessor::s9FaceCommand (const juce::String& cmd, const j
     // An open S-9 ENGINE page shows the change too.
     auto changed = [&engine] { if (engine.onLibraryChanged) engine.onLibraryChanged(); };
 
+    const bool merged = onePad.load();
+    if (merged)
+    {
+        syncOnePad();
+        viewOnePad (pad);
+        if (cmd == "s9Nam")            // this pad through the MPC's drive, DAC, NAM and filter, or past them
+        {
+            auto* state = new juce::DynamicObject();
+            state->setProperty ("throughBus", (bool) a.getProperty ("on", false));
+            setPadState (pad, juce::var (state));
+            return answer (true);
+        }
+    }
+
     // The S-9 through the MPC's DAC, drive, NAM and filter, or past them.
     if (cmd == "s9Nam")
     {
@@ -121,7 +135,17 @@ juce::var MPC3060AudioProcessor::s9FaceCommand (const juce::String& cmd, const j
                 knobs->setProperty (name, juce::var (k));
             }
         };
-        for (auto* id : kPadKnobs)    add ("pad:" + juce::String (id));
+        const bool program = merged && (bool) a.getProperty ("program", false);     // the knobs show the disk program's strip
+        for (auto* id : kPadKnobs)
+        {
+            if (! program) { add ("pad:" + juce::String (id)); continue; }
+            auto* p = engine.params.getParameter (Sector9Processor::padParam (0, id));
+            auto* k = new juce::DynamicObject();
+            k->setProperty ("v", programStripValue (id));
+            k->setProperty ("t", knobText (id, p->convertFrom0to1 (programStripValue (id))));
+            k->setProperty ("cc", "");
+            knobs->setProperty ("pad:" + juce::String (id), juce::var (k));
+        }
         for (auto* id : kEngineKnobs) add (id);
         o->setProperty ("knobs", juce::var (knobs));
 
@@ -130,6 +154,12 @@ juce::var MPC3060AudioProcessor::s9FaceCommand (const juce::String& cmd, const j
         o->setProperty ("out", (int) raw (Sector9Processor::padParam (pad, "out")));
         o->setProperty ("choke", (int) raw (Sector9Processor::padParam (pad, "choke")));
         o->setProperty ("keyspad", (int) raw ("keyspad"));
+        if (merged)
+        {
+            const auto ps = getPadState (pad);
+            for (const char* id : { "keyOn", "keyNote", "throughDac", "throughBus", "output", "chokeGroup", "stereo", "hasStereo" })
+                o->setProperty (id, ps[id]);
+        }
         o->setProperty ("release", seconds (raw ("release")));
         o->setProperty ("releaseV", engine.params.getParameter ("release")->getValue());
         o->setProperty ("program", engine.programName());
@@ -185,6 +215,22 @@ juce::var MPC3060AudioProcessor::s9FaceCommand (const juce::String& cmd, const j
     if (cmd == "s9Param")
     {
         const auto name = a.getProperty ("id", "").toString();
+        if (merged && (bool) a.getProperty ("program", false) && name.startsWith ("pad:"))
+        {
+            const auto id = name.substring (4);
+            auto* o = new juce::DynamicObject();
+            const juce::var args (o);
+            o->setProperty ("id", id);
+            o->setProperty ("v", a["v"]);
+            o->setProperty ("def", a.getProperty ("def", false));
+            auto r = onePadCommand ("oneProgramParam", args);
+            if (auto* p = engine.params.getParameter (Sector9Processor::padParam (0, id.toRawUTF8())))
+            {
+                r.getDynamicObject()->setProperty ("v", programStripValue (id));
+                r.getDynamicObject()->setProperty ("t", knobText (id, p->convertFrom0to1 (programStripValue (id))));
+            }
+            return r;
+        }
         auto* p = engine.params.getParameter (paramIdOf (name, pad));
         if (p == nullptr)
             return answer (false, "No such control");
@@ -204,6 +250,7 @@ juce::var MPC3060AudioProcessor::s9FaceCommand (const juce::String& cmd, const j
             p->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, (float) (double) a["v"]));
         if (phase == "end" || phase == "tap")
             endGesture();
+        syncOnePad();
         auto r = answer (true);
         r.getDynamicObject()->setProperty ("v", p->getValue());
         r.getDynamicObject()->setProperty ("t", knobText (name.fromLastOccurrenceOf (":", false, false), p->convertFrom0to1 (p->getValue())));
@@ -220,19 +267,26 @@ juce::var MPC3060AudioProcessor::s9FaceCommand (const juce::String& cmd, const j
     // ---- the pad's sound ---------------------------------------------------------
     if (cmd == "s9Hit")
     {
+        if (merged && ! a.hasProperty ("note"))
+        {
+            triggerPad (pad, juce::jlimit (0.05f, 1.0f, (float) (double) a.getProperty ("velocity", 0.9)));
+            return answer (true);
+        }
         const int note = juce::jlimit (0, 127, (int) a.getProperty ("note", Sector9Processor::firstNote + pad));
         if (faceNote >= 0)
-            engine.keyboard.noteOff (1, faceNote, 0.0f);
+            engine.hitKey (faceNote, 0.0f);
         faceNote = note;
         const float velocity = juce::jlimit (0.05f, 1.0f, (float) (double) a.getProperty ("velocity", 0.9));
-        engine.keyboard.noteOn (1, note, velocity);
+        engine.hitKey (note, velocity);
         faceHit.store (note << 8 | juce::jlimit (1, 127, juce::roundToInt (velocity * 127.0f)), std::memory_order_release);
         return answer (true);
     }
     if (cmd == "s9Release")
     {
+        if (merged)
+            pushEvent ({ 5 });
         if (faceNote >= 0)
-            engine.keyboard.noteOff (1, faceNote, 0.0f);
+            engine.hitKey (faceNote, 0.0f);
         faceNote = -1;
         return answer (true);
     }
@@ -378,7 +432,7 @@ juce::var MPC3060AudioProcessor::s9FaceCommand (const juce::String& cmd, const j
                 {
                     if (cmd == "s9Audition") { engine.audition (*m.image, *info); return answer (true); }
                     const int n = engine.loadFolderFromDisk (*m.image, info->folder, 0);
-                    if (n > 0 && getPadSource() == kSrcMpc) setPadSource (kSrcSmart);      // as one loaded sample does
+                    if (! merged && n > 0 && getPadSource() == kSrcMpc) setPadSource (kSrcSmart);      // as one loaded sample does
                     changed();
                     return answer (n > 0, juce::String (n) + " sample(s) from " + info->folder + " on the pads");
                 }

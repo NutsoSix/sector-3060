@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "UserFolder.h"
 #include "PluginEditor.h"
 #include "BinaryData.h"
 #include "S9/S9Processor.h"
@@ -696,10 +697,10 @@ void MPC3060AudioProcessorEditor::chooseProgramFile (int program)
 
     fileChooserOpen = true;
 
-    auto dir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+    auto dir = userDocuments()
                    .getChildFile ("SECTOR3060").getChildFile ("Programs");
     if (! dir.isDirectory())
-        dir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
+        dir = userDocuments();
 
     fileChooser = std::make_unique<nativepopups::OwnedFileChooser> ("Load a program", dir, "*.mpcprog");
 
@@ -903,7 +904,7 @@ void MPC3060AudioProcessorEditor::chooseNamModel()
 
     fileChooserOpen = true;
 
-    auto startDir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+    auto startDir = userDocuments()
                         .getChildFile ("SECTOR3060")
                         .getChildFile ("Models");
 

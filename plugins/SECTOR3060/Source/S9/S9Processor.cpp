@@ -4,6 +4,7 @@
 #include <set>
 #include <numeric>
 #include "S9Processor.h"
+#include "../UserFolder.h"
 #include "S9Editor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_dsp/juce_dsp.h>
@@ -109,6 +110,10 @@ Sector9Processor::Sector9Processor()
                                   params.getRawParameterValue (padParam (p, "sustain")), params.getRawParameterValue (padParam (p, "release")),
                                   params.getRawParameterValue (padParam (p, "cutoff")), params.getRawParameterValue (padParam (p, "reso")),
                                   params.getRawParameterValue (padParam (p, "velcut")), params.getRawParameterValue (padParam (p, "vellevel")) };
+    static constexpr float stripDefaults[] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.5f, 1.0f, 0.0f, 20000.0f, 0.0f, 0.0f, 1.0f };
+    for (size_t k = 0; k < progStrip.size(); ++k) progStrip[k] = stripDefaults[k];
+    padParams[numPads] = { &progStrip[0], &progStrip[1], &progStrip[2], &progStrip[3], &progStrip[4], &progStrip[5], &progStrip[6],
+                           &progStrip[7], &progStrip[8], &progStrip[9], &progStrip[10], &progStrip[11], &progStrip[12] };
     if (const int m = Prefs::get().startMachine(); m >= 0 && m < (int) machines().size())   // PREFS: machine for new instances
         if (auto* prm = params.getParameter ("machine")) prm->setValueNotifyingHost (prm->convertTo0to1 ((float) m));
     for (auto* prm : getParameters())
@@ -422,7 +427,7 @@ void Sector9Processor::renderVoices (juce::AudioBuffer<float>& buffer, int from,
         bool padFilter = false;
         double sa1 = 0, sa2 = 0, sa3 = 0, sk = 0;
         // Modulation for the next chunk: offsets in semitones, octaves, pan and dB
-        const PadMod* pm = v.ctl >= 0 ? &mods[(size_t) v.ctl] : nullptr;
+        const PadMod* pm = v.ctl >= 0 ? &modAt (v.ctl) : nullptr;
         double mPitch = 0.0, mCut = 0.0;
         float mPan = 0.0f, mLevel = 0.0f;
         bool cutMod = false;
@@ -601,6 +606,22 @@ float Sector9Processor::lfoValue (int shape, double phase, float held)
     }
 }
 
+juce::String Sector9Processor::modTextOf (const PadMod& m)
+{
+    bool used = m.steps.load() != 0 || m.lfoShape.load() != 0 || m.lfoSync.load() != 0 || m.lfoHz.load() != 2.0f
+                || m.lfoFree.load() != 0 || m.stepBar.load() != 0;
+    juce::StringArray slots;
+    for (auto& s : m.slots)
+    {
+        used |= s.src.load() != srcOff;
+        slots.add (juce::String (s.src.load()) + "," + juce::String (s.dst.load()) + "," + juce::String (s.amount.load(), 4));
+    }
+    return ! used ? juce::String()
+                  : slots.joinIntoString (";") + "|" + juce::String (m.lfoShape.load()) + "," + juce::String (m.lfoHz.load(), 4)
+                      + "," + juce::String (m.lfoSync.load()) + "," + juce::String (m.lfoFree.load()) + "|" + juce::String (m.steps.load())
+                      + "," + juce::String (m.stepBar.load());
+}
+
 juce::String Sector9Processor::modText() const
 {
     // "pad=src,dst,amt;src,dst,amt;...|shape,hz,sync,free|steps,bar" for pads that differ from the default, joined
@@ -608,36 +629,30 @@ juce::String Sector9Processor::modText() const
     juce::StringArray padTexts;
     for (int p = 0; p < numPads; ++p)
     {
-        const auto& m = mods[(size_t) p];
-        bool used = m.steps.load() != 0 || m.lfoShape.load() != 0 || m.lfoSync.load() != 0 || m.lfoHz.load() != 2.0f
-                    || m.lfoFree.load() != 0 || m.stepBar.load() != 0;
-        juce::StringArray slots;
-        for (auto& s : m.slots)
-        {
-            used |= s.src.load() != srcOff;
-            slots.add (juce::String (s.src.load()) + "," + juce::String (s.dst.load()) + "," + juce::String (s.amount.load(), 4));
-        }
-        if (used)
-            padTexts.add (juce::String (p) + "=" + slots.joinIntoString (";") + "|" + juce::String (m.lfoShape.load()) + "," + juce::String (m.lfoHz.load(), 4)
-                      + "," + juce::String (m.lfoSync.load()) + "," + juce::String (m.lfoFree.load()) + "|" + juce::String (m.steps.load())
-                      + "," + juce::String (m.stepBar.load()));
+        if (const auto text = modTextOf (mods[(size_t) p]); text.isNotEmpty())
+            padTexts.add (juce::String (p) + "=" + text);
     }
     return padTexts.joinIntoString ("/");
 }
 
 void Sector9Processor::setModText (const juce::String& text)
 {
-    for (auto& m : mods)
-    {
-        for (auto& s : m.slots) { s.src = (int) srcOff; s.dst = (int) dstPitch; s.amount = 0.0f; }
-        m.lfoShape = 0; m.lfoHz = 2.0f; m.lfoSync = 0; m.steps = 0; m.lfoFree = 0; m.stepBar = 0;
-    }
+    for (auto& m : mods) setModTextOf (m, {});
     for (auto& entry : juce::StringArray::fromTokens (text, "/", {}))
     {
         const int p = entry.upToFirstOccurrenceOf ("=", false, false).getIntValue();
         if (p < 0 || p >= numPads || ! entry.containsChar ('=')) continue;
-        auto& m = mods[(size_t) p];
-        const auto parts = juce::StringArray::fromTokens (entry.fromFirstOccurrenceOf ("=", false, false), "|", {});
+        setModTextOf (mods[(size_t) p], entry.fromFirstOccurrenceOf ("=", false, false));
+    }
+}
+
+void Sector9Processor::setModTextOf (PadMod& m, const juce::String& text)
+{
+    for (auto& s : m.slots) { s.src = (int) srcOff; s.dst = (int) dstPitch; s.amount = 0.0f; }
+    m.lfoShape = 0; m.lfoHz = 2.0f; m.lfoSync = 0; m.steps = 0; m.lfoFree = 0; m.stepBar = 0;
+    if (text.isNotEmpty())
+    {
+        const auto parts = juce::StringArray::fromTokens (text, "|", {});
         const auto slots = juce::StringArray::fromTokens (parts[0], ";", {});
         for (int k = 0; k < juce::jmin (modSlots, slots.size()); ++k)
         {
@@ -665,6 +680,7 @@ void Sector9Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 {
     juce::ScopedNoDenormals noDenormals;
     buffer.clear();
+    const bool viewOnly = hostOwnsPads.load (std::memory_order_relaxed);
     bool playing = false;
     if (auto* ph = getPlayHead())
         if (const auto pos = ph->getPosition())
@@ -690,11 +706,31 @@ void Sector9Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     const auto& spec = machines()[(size_t) machine];
     const float outGain = juce::Decibels::decibelsToGain (params.getRawParameterValue ("output")->load());
     const float release = params.getRawParameterValue ("release")->load();
-    const bool keysMode = params.getRawParameterValue ("mode")->load() > 0.5f;
+    const bool keysMode = viewOnly || params.getRawParameterValue ("mode")->load() > 0.5f;
     const bool anyChannel = params.getRawParameterValue ("partchannels")->load() > 0.5f;     // every part from one channel
-    const int keysPad = juce::jlimit (0, numPads - 1, (int) params.getRawParameterValue ("keyspad")->load() - 1);
+    const int keysPad = viewOnly ? (int) numPads : juce::jlimit (0, numPads - 1, (int) params.getRawParameterValue ("keyspad")->load() - 1);
 
-    keyboard.processNextMidiBuffer (midi, 0, buffer.getNumSamples(), true);   // pads clicked on screen
+    padNoteCount = 0;
+    if (! viewOnly)
+        keyboard.processNextMidiBuffer (midi, 0, buffer.getNumSamples(), true);   // pads clicked on screen
+    else                                                         // the host plays the pads, and the keys when there is no program
+    {
+        for (auto r = hitRead.load(); r != hitWrite.load(); hitRead.store (++r))
+            if (const int h = hits[r % hits.size()].load(); padNoteCount < (int) padNotes.size())
+                padNotes[(size_t) padNoteCount++] = { (h >> 8) & 0xff, (h >> 8) >= 256 ? (h >> 8) - 256 : -1, (float) (h & 0xff) / 127.0f };
+        screenMidi.clear();
+        keyboard.processNextMidiBuffer (screenMidi, 0, buffer.getNumSamples(), true);
+        keyboard.processNextMidiBuffer (midi, 0, buffer.getNumSamples(), false);
+        const bool program = keymap.load() != nullptr;
+        for (const auto meta : screenMidi)
+        {
+            const auto msg = meta.getMessage();
+            if (program || ! msg.isNoteOnOrOff())
+                midi.addEvent (msg, meta.samplePosition);
+            else if (padNoteCount < (int) padNotes.size())
+                padNotes[(size_t) padNoteCount++] = { 0, msg.getNoteNumber(), msg.isNoteOn() ? juce::jmax (0.01f, msg.getFloatVelocity()) : 0.0f };
+        }
+    }
     if (previewStop.exchange (false))
         for (auto& v : voices) if (v.sample != nullptr && v.pad == previewSlot) v.fading = true;
     if (previewStart.exchange (false))
@@ -721,14 +757,14 @@ void Sector9Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             ++midiActivity;
             const int note = msg.getNoteNumber();
             const bool padNote = note >= firstNote && note < firstNote + numPads;
-            if (keysMode && ! (splitKeys.load (std::memory_order_relaxed) && padNote))
+            if (keysMode && (viewOnly || ! (splitKeys.load (std::memory_order_relaxed) && padNote)))
             {
                 if (const auto* km = keymap.load())          // a program: every zone the key and velocity fall in
                 {
                     noteVelocity[(size_t) note] = (juce::uint8) msg.getVelocity();
                     startZones (*km, note, msg.getVelocity(), false, spec.voices, keysPad, anyChannel ? 0 : msg.getChannel());
                 }
-                else if (const auto* ps = pads[(size_t) keysPad].load())
+                else if (const auto* ps = viewOnly ? nullptr : pads[(size_t) keysPad].load())
                     startNote (keysPad, note, msg.getFloatVelocity(), std::pow (2.0, (note - ps->rootNote) / 12.0), spec.voices);
             }
             else if (padNote)
@@ -752,8 +788,8 @@ void Sector9Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             // In Pads mode one-shots play to the end, like drum pads on the hardware, and looped
             // samples release. In Keys mode every note releases, like a keyboard sampler's envelope.
             const int offNote = msg.getNoteNumber();
-            const bool keysNote = keysMode && ! (splitKeys.load (std::memory_order_relaxed)
-                                                 && offNote >= firstNote && offNote < firstNote + numPads);
+            const bool keysNote = keysMode && (viewOnly || ! (splitKeys.load (std::memory_order_relaxed)
+                                                              && offNote >= firstNote && offNote < firstNote + numPads));
             for (auto& v : voices)
                 if (v.sample != nullptr && v.note == offNote && ! v.releasing && (keysNote || v.sample->looped())
                     && v.playMode != 4)                       // a program zone set to play to the end ignores note-off
@@ -779,9 +815,9 @@ void Sector9Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     activeVoiceCount = active;
     const double tempo = hostBpm.load() > 0.0 ? hostBpm.load() : 120.0;
     ownPpq = blockPpq + n * tempo / 60.0 / hostRate;
-    for (int p = 0; p < numPads; ++p)                           // free unsynced LFOs run on, voices or not
+    for (int p = 0; p <= numPads; ++p)                          // free unsynced LFOs run on, voices or not
     {
-        const double next = padLfoPhase[(size_t) p] + lfoHz (mods[(size_t) p], tempo) * n / hostRate;
+        const double next = padLfoPhase[(size_t) p] + lfoHz (modAt (p), tempo) * n / hostRate;
         if (next >= 1.0) padHeld[(size_t) p] = nextRandom();
         padLfoPhase[(size_t) p] = next - std::floor (next);
     }
@@ -831,6 +867,13 @@ int Sector9Processor::loadFolder (const juce::File& folder)
 void Sector9Processor::setPad (int pad, Source source)
 {
     if (pad < numPads) missing[(size_t) pad].clear();         // anything put on the pad replaces a missing file
+    if (pad < numPads && hostOwnsPads)
+    {
+        sources[(size_t) pad] = std::move (source);
+        rerender (pad);
+        if (recording && onPadSet) onPadSet (pad, sources[(size_t) pad]);
+        return;
+    }
     if (recording && pad < numPads)
     {
         if (undoDepth == 0) openStep ("pad " + juce::String (pad + 1));
@@ -844,13 +887,15 @@ void Sector9Processor::setPad (int pad, Source source)
 
 void Sector9Processor::openStep (juce::String what)
 {
-    undoSteps.push_back ({ std::move (what), {} });
+    undoSteps.push_back ({ std::move (what), {}, {}, juce::Time::getHighResolutionTicks() });
+    ++undoGroups;
     if (undoSteps.size() > maxUndo) undoSteps.erase (undoSteps.begin());
 }
 
 bool Sector9Processor::undo()
 {
     while (! undoSteps.empty() && undoSteps.back().pads.empty() && ! undoSteps.back().zones.has_value()) undoSteps.pop_back();
+    if (hostUndoFirst()) return hostUndo();
     if (undoSteps.empty()) return false;
     auto step = std::move (undoSteps.back());
     undoSteps.pop_back();
@@ -929,7 +974,7 @@ void Sector9Processor::setLoop (int pad, int start, int end, int type)
 
 juce::File Sector9Processor::defaultPrintFolder()
 {
-    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("SECTOR-9").getChildFile ("Prints");
+    return userDocuments().getChildFile ("SECTOR-9").getChildFile ("Prints");
 }
 
 juce::AudioBuffer<float> Sector9Processor::renderThrough (const Source& src, int machine, float driveDb, double rate, int clip)
@@ -1120,6 +1165,7 @@ Sector9Processor::Print Sector9Processor::printPad (int pad, int targetPad, cons
         copy.loopEdit = juce::String (copy.loopStart) + "," + juce::String (copy.loopEnd) + "," + juce::String (copy.loopType);
         setPad (targetPad, std::move (copy));
     }
+    else if (hostOwnsPads) { auto copy = s; setPad (targetPad, std::move (copy)); }     // under its print name
     else rerender (targetPad);
     result.ok = true;
     result.pad = targetPad;
@@ -1138,7 +1184,7 @@ void Sector9Processor::rerender (int pad)
 {
     auto& s = sources[(size_t) pad];
     std::unique_ptr<PadSample> fresh;
-    if (! s.empty())
+    if (! s.empty() && ! (pad < numPads && hostOwnsPads))      // the host's pads play their own
     {
         const int machine = (int) params.getRawParameterValue ("machine")->load();
         fresh = std::make_unique<PadSample> (renderForMachine (s.audio, s.rate, s.root, s.loopStart, s.loopEnd,
@@ -1836,7 +1882,7 @@ void Sector9Processor::getStateInformation (juce::MemoryBlock& dest)
 {
     auto state = params.copyState();
     state.setProperty ("version", sessionVersion, nullptr);
-    for (int p = 0; p < numPads; ++p)
+    for (int p = 0; p < numPads && ! hostOwnsPads; ++p)
     {
         state.setProperty ("pad" + juce::String (p), sources[(size_t) p].empty() && missing[(size_t) p].isNotEmpty()
                                                          ? missing[(size_t) p] : sources[(size_t) p].origin, nullptr);

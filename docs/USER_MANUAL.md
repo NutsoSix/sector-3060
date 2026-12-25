@@ -1,6 +1,6 @@
 # SECTOR 3060 — User Manual
 
-Version 1.12.1 (MPC 3060 1.6.0 + SECTOR-9 0.3.1) · Windows VST3 + Standalone · Built with Audio Plugin
+Version 2.0.0 (MPC 3060 1.6.0 + SECTOR-9 0.3.1) · Windows VST3 + Standalone · Built with Audio Plugin
 Coder (APC)
 
 SECTOR 3060 is a vintage-style drum sampler: 16 pads × 4 banks, a switchable
@@ -87,35 +87,47 @@ accents and a green NAM Matrix LCD.
 | **Sample Pool** | Per-bank load count, LOAD and CLEAR |
 | **REF SYS** | The master's reference system window (Room, Stage, Wall Bass, Mix; see section 13) |
 
-### One page for the MPC, the S-9 and NAM (v1.12.0)
+### One page, one sound per pad (v2.0.0)
 
-Every control of both engines is on the main page. The selected pad is the same
-for both: the MPC's controls work on its MPC sound, the S-9's on its S-9 sound.
+The MPC and the S-9 share the pads. The selected pad has one sound, and every
+control of both engines works on it.
 
 | Where | What |
 | --- | --- |
-| Screen, top | The MPC wave: TRIM, WARP, ENV, DEL, LOAD MPC. |
-| Screen, bottom | The S-9 wave. Drag across it to set the loop, drag an edge to move it. ▶ S-9 PAD, LOOP type, LOAD S-9, CHOP, CLEAR S-9, UNDO (Ctrl+Z). |
-| Knobs, left | The MPC's eleven knobs. |
-| Knobs, right | The S-9 pad's TUNE to RESO, and the S-9's DRIVE and OUT. Right-click = MIDI learn. |
-| Left panel | LOAD MPC and CLEAR ALL (MPC pads); MOUNT DISK, FOLDER, → PAD and the disk list (S-9). Click = listen, double-click or drag onto a pad = load. Below: the S-9 pages and the other pages. |
-| Right panel | LOAD .NAM and BYPASS, S-9 → NAM, REF SYS, the S-9's DACs, pad output, choke and keys pad, PAD SOURCE, the NAM MATRIX target and amount, the MPC engine. |
+| Screen | The pad's wave, with TRIM, WARP, ENV, LOOP, DEL and LOAD above it. |
+| Under the screen | ▶ PAD, LOOP type, KEY, CHOP, CLEAR, UNDO (Ctrl+Z). |
+| Knobs | PITCH, LEVEL, ENVELOPE, FILTER, DRIVE, SWING, OUT. "ALL" knobs turn every pad, "PAD" knobs the selected one. Right-click an S-9 knob (the PAD knobs, LEVEL, PAN, ATTACK, SUSTAIN, RELEASE, S-9 DRIVE, S-9 OUT) for MIDI learn. |
+| Left panel | LOAD, CLEAR ALL, MOUNT DISK, FOLDER, → PAD and the disk list. Click = listen, double-click or drag onto a pad = load. Below: the S-9 pages and the other pages. |
+| Right panel | LOAD .NAM and BYPASS, PAD → NAM, REF SYS, the S-9's DACs, pad output, choke, PAD → DAC, KEYS, the NAM MATRIX target and amount, the MPC engine. |
 
-- A pad click plays what **PAD SOURCE** says. A second, smaller name on a pad is
-  the sound it holds in the other engine.
-- Right-click clears the sound the pad plays. With MPC + S-9 or S-9 KEYS, where
-  two sounds can be in play, a menu asks which.
-- A file dropped on a pad goes to the MPC, or to the S-9 when PAD SOURCE is S-9
-  PADS or S-9 P+K. Dropped on the S-9 wave it always goes to the S-9.
-- **▶ NAM MATRIX** and GROOVE cover both waves while they are open.
-- **S-9 → NAM** sends the S-9 through the MPC's drive, DAC, NAM and filter. Off,
-  it goes past them. On in new instances; saved projects keep their setting.
+- **LOOP**: press LOOP above the wave, then drag across the wave. Drag an edge to
+  move it. The LOOP button below picks the type: OFF, FWD, ALT (back and forth) or
+  +REL (loops until the note ends, then plays on). A looped pad sounds while the
+  note, the mouse button or the key is held.
+- **KEY** makes the pad play one note of KEYS instead of its own sound. **16 PADS**
+  does it for the whole bank, 16 notes up from a C, or turns them back into pads.
+- **KEYS** is what the keys play: the **DISK PROGRAM**, **THIS PAD** (the selected
+  pad's sound across the keyboard) or **OFF**. MIDI notes outside 36–99, and MIDI
+  channel 2 with the default ROUTE, play the keys.
+- **KNOBS: PAD / PROGRAM** chooses what the pad knobs turn while a disk program is
+  on the keys.
+- **PAD → DAC** sends the pad through the S-9's preamp, vintage DAC and output
+  level. **PAD → NAM** sends it through the MPC's drive, DAC, NAM and filter. Off:
+  past them.
+- The output button also makes a stereo sound mono, or stereo again.
+- A pad shows **LOOP**, or its note when it is a key. Right-click clears it; UNDO
+  brings it back.
+- **▶ NAM MATRIX** and GROOVE cover the wave while they are open.
+- **Older projects** with sounds on the S-9's own pads keep the page they had, with
+  two waves and PAD SOURCE (§12.1). **MERGE** at the top left moves those pads
+  onto free pads of the program, with their loops, knobs, MOD and sequencer tracks.
 
 ### Mouse and keyboard
 
 - **Pad click** — plays the pad. Click position sets velocity (top soft, bottom
   hard). Clicking a pad also selects it for the editor. A pad click is
-  one-shot: a short click still plays a long sample to its trim end.
+  one-shot: a short click still plays a long sample to its trim end. A pad with a
+  loop, or a pad that is a key, sounds while the button is held.
 - **Alt-click pad** — captures the current global timestretch / formant / punch /
   matrix / pitch / decay and the pad's ADSR into that pad as its elastic memory.
   An `M` badge appears.
@@ -128,7 +140,7 @@ for both: the MPC's controls work on its MPC sound, the S-9's on its S-9 sound.
   wheel for small steps. Double-click resets to the default.
 - **Destination** — click to see every target and pick one. **Engine** — click to
   switch. On both, the mouse wheel steps forward and back, and shift-click steps back.
-- **TRIM / WARP / ENV chips** — choose the waveform editor page. ENV shows the
+- **TRIM / WARP / ENV / LOOP chips** — choose the waveform editor page. ENV shows the
   selected pad's ADSR curve.
 - **NAM chip** — left-click opens/closes the NAM Matrix page; right-click toggles
   per-pad edit so the page and its knobs edit the selected pad instead of the
@@ -226,6 +238,7 @@ shipped parameter).
 - Note-on velocity (1–127) is mapped through each pad's velocity curve.
 - Note-off starts the pad's release ramp. A short note therefore chokes a long
   sample at the release time; a pad click stays one-shot.
+- Notes outside 36–99, and channel 2, play **KEYS** (§3).
 - All-notes-off / all-sound-off releases active voices.
 - With **16 LEVELS** on, notes 36–51 play the source pad at 16 levels (see §10).
 - The internal sequencer is CLASSIC SEQ (§10). The SEQ chip still opens the
@@ -243,6 +256,8 @@ with a message.
 ### How to load
 
 - **Drag and drop** a file onto a pad or onto the sample-pool status line.
+- The first sound on a pad plays at its own pitch, centred: the built-in drum's
+  tuning and pan go with the drum.
 - Or select a pad and press **LOAD** (in the warp editor or the pool).
 - Imports up to **15 minutes** per pad. Dropped files up to 384 MB are accepted,
   which covers long 16/24-bit stereo WAVs.
@@ -691,7 +706,9 @@ characters; rename in the PROGRAM window.
 
 ## 12. The S-9 ENGINE (SECTOR-9)
 
-SECTOR 3060 runs the complete SECTOR-9 sampler next to the 3060's pads. Open it
+SECTOR 3060 runs the complete SECTOR-9 sampler on the 3060's pads: its pages show
+and change the 16 pads of the bank on screen (§3), and its disk program plays on
+the KEYS. Open it
 with **S-9 ENGINE** (under the pool, or the tab on any page). The page is
 the SECTOR-9 editor with all of its pages; SECTOR-9's own manual and README
 cover each page. The strip on top joins it to the 3060:
@@ -703,8 +720,7 @@ cover each page. The strip on top joins it to the 3060:
 | THRU 3060 BUS | Off: the engine plays with its own machines (DAC / PREAMP). On: it also goes through the 3060's drive, DAC, NAM, engine tone and filter. Both go through the shared limiter. |
 
 **From the sequencer.** Set a track's PROGRAM to **S-9 ENGINE**: its pads 1-64
-play the engine on notes 36-99 (A01 = C1 = SECTOR-9 pad 1; a keymapped program
-plays across the keys). With that track as the record track, notes the engine
+play KEYS on notes 36-99 (A01 = C1). With that track as the record track, notes the engine
 receives are recorded too.
 
 **From the LIBRARY.** Select a disk program and press **TO S-9 (KEYMAPPED)**:
@@ -733,7 +749,10 @@ counts those pads; load the file TO S-9 for all their zones.
 
 **Automation.** All the engine's parameters show in the DAW as `S-9 …`.
 
-### 12.1 PAD SOURCE: switch and merge the pads (v1.2.0)
+### 12.1 PAD SOURCE (older projects)
+
+Only for a project from before v2.0.0 that keeps sounds on the S-9's own pads, until
+you click **MERGE** (§3).
 
 The **PAD SOURCE** column, right of the jog wheel, sets what the 16 main pads
 play: your clicks, and the MIDI that ROUTE gives the pads (channel 1 by

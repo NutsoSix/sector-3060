@@ -28,6 +28,7 @@ void MPC3060AudioProcessor::createS9Engine()
             s9Forwards.push_back (fwd.get());
             addParameter (fwd.release());
         }
+    createOnePad();
 }
 
 void MPC3060AudioProcessor::destroyS9Engine()
@@ -130,6 +131,7 @@ void MPC3060AudioProcessor::saveS9State (juce::ValueTree& tree)
     tree.setProperty ("s9GainDb", s9GainDb.load(), nullptr);
     tree.setProperty ("s9Through", s9ThroughBus.load(), nullptr);
     tree.setProperty ("padSource", getPadSource(), nullptr);
+    saveOnePad (tree);
     if (s9 != nullptr)
     {
         juce::MemoryBlock mb;
@@ -143,6 +145,7 @@ void MPC3060AudioProcessor::loadS9State (const juce::ValueTree& tree)
     s9Route.store (juce::jlimit (0, kS9RouteOnly, (int) tree.getProperty ("s9Route", 2)));
     s9GainDb.store (juce::jlimit (-60.0f, 12.0f, (float) (double) tree.getProperty ("s9GainDb", 0.0)));
     s9ThroughBus.store ((bool) tree.getProperty ("s9Through", false));
+    loadOnePad (tree);                // whether the pads are one, before the engine reads its own state
     const auto text = tree.getProperty ("s9State", {}).toString();
     if (s9 != nullptr && text.isNotEmpty())
     {
@@ -150,6 +153,8 @@ void MPC3060AudioProcessor::loadS9State (const juce::ValueTree& tree)
         if (mb.fromBase64Encoding (text) && mb.getSize() > 0)
             s9->setStateInformation (mb.getData(), (int) mb.getSize());
     }
+    if (onePad.load())
+        return;
     // After the engine's own state, so the source's PADS / KEYS mode wins over a stale one.
     setPadSource ((int) tree.getProperty ("padSource", (int) kSrcMpc));
 }
@@ -174,6 +179,8 @@ juce::var MPC3060AudioProcessor::s9Load (const juce::var& a)
     // MPC pad (SMART plays S-9 only where the MPC pad is empty); with a program on the keys, pads join it.
     auto padLoadedResult = [this, &result]
     {
+        if (onePad.load())
+            return lastS9SetOk ? result (true) : result (false, "Could not keep the sound: the sample library is full or cannot be written");
         const int src = getPadSource();
         if (src == kSrcMpc)
             setPadSource (kSrcSmart);
@@ -204,6 +211,15 @@ juce::var MPC3060AudioProcessor::s9Load (const juce::var& a)
                 return result (false, "Program not found on the disk");
             if (! s9->loadProgram (*image, *prog, err))
                 return result (false, err);
+            if (onePad.load())            // one pad: the program is what KEYS plays
+            {
+                keysFrom.store (kKeysProgram);
+                auto r = result (true);
+                r.getDynamicObject()->setProperty ("zones", s9->programZones());
+                r.getDynamicObject()->setProperty ("name", s9->programName());
+                r.getDynamicObject()->setProperty ("programs", (int) image->programs.size());
+                return r;
+            }
             // A program plays from the keyboard: KEYS mode, as the engine's own LOAD does.
             if (auto* mode = s9->params.getParameter ("mode"))
                 mode->setValueNotifyingHost (mode->convertTo0to1 (1.0f));
@@ -261,6 +277,8 @@ static bool sourceUsesKeys (int source)
 
 void MPC3060AudioProcessor::setPadSource (int source)
 {
+    if (onePad.load())
+        source = kSrcMpc;             // there is one set of pads
     source = juce::jlimit (0, (int) kNumPadSources - 1, source);
     padSource.store (source, std::memory_order_relaxed);
     if (s9 == nullptr)
@@ -404,7 +422,7 @@ void MPC3060AudioProcessor::addPadSourceSnapshot (juce::DynamicObject& root)
     auto* loaded = new juce::Array<juce::var>();
     for (int p = 0; p < Sector9Processor::numPads; ++p)
     {
-        names->add (s9->padSource (p).name);
+        names->add (onePad.load() ? juce::String() : s9->padSource (p).name);     // one pad: the MPC's names are the names
         loaded->add (s9->padLoaded (p));
     }
     root.setProperty ("s9PadNames", juce::var (*names));

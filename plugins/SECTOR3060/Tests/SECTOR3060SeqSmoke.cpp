@@ -115,9 +115,18 @@ void pump (int ms)
 
 #include "AnvilSmoke.h"
 
+#include "OnePadSmoke.h"
+
 int main()
 {
     juce::ScopedJuceInitialiser_GUI gui;
+
+    if (juce::SystemStats::getEnvironmentVariable ("ONEPAD_ONLY", {}).isNotEmpty())      // that part alone, with its values
+    {
+        onePadSmoke();
+        std::cout << checks - failures << "/" << checks << " one pad checks\n";
+        return failures == 0 ? 0 : 1;
+    }
 
     std::unique_ptr<juce::AudioProcessor> base (createPluginFilter());
     auto* p = dynamic_cast<MPC3060AudioProcessor*> (base.get());
@@ -306,8 +315,11 @@ int main()
         }
     }
 
-    // ---- SECTOR 3060: the merged SECTOR-9 engine --------------------------------
+    onePadSmoke();
+
+    // ---- SECTOR 3060: the S-9 engine beside the pads, as an older project keeps it ----
     {
+        p->setOnePad (false);
         // Its parameters reach the host as s9_<id>.
         int forwarded = 0;
         juce::AudioProcessorParameter* s9Machine = nullptr;
@@ -594,6 +606,7 @@ int main()
     {
         std::unique_ptr<juce::AudioProcessor> baseF (createPluginFilter());
         auto* f = dynamic_cast<MPC3060AudioProcessor*> (baseF.get());
+        f->setOnePad (false);
         f->setRateAndBufferSizeDetails (48000.0, 512);
         f->prepareToPlay (48000.0, 512);
         FakeHead headF;
@@ -657,9 +670,10 @@ int main()
 
         // Knobs: the engine's own parameters, with the host told.
         auto value = [&] (const char* id) { return eng.params.getRawParameterValue (id)->load(); };
+        const float neighbour = value ("pad2tune");
         auto r = cmd ("s9Param", { { "id", "pad:tune" }, { "pad", 2 }, { "v", 0.75 }, { "phase", "tap" } });
         check (about (value ("pad3tune"), 12.0, 0.01) && r["t"].toString() == "+12 st", "TUNE turns pad 3's tune");
-        check (about (value ("pad2tune"), 0.0, 0.001), "and no other pad's");
+        check (about (value ("pad2tune"), neighbour, 0.001), "and no other pad's");
         for (auto* prm : f->getParameters())
             if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*> (prm); withId != nullptr && withId->paramID == "s9_pad3tune")
                 check (about (prm->getValue(), 0.75, 0.001), "the host's s9_pad3tune follows");

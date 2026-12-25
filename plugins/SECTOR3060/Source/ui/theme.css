@@ -863,6 +863,15 @@
 
 .s9-only.apc-chip { font-size: .4375rem; letter-spacing: .04em; white-space: nowrap; overflow: hidden; }
 .s9-only.apc-chip:disabled { opacity: .4; cursor: default; }
+
+/* one sound per pad: the merged look, and what it takes away */
+.apc-plate:not(.is-one) .one-only { display: none !important; }
+.is-one #s9-waveform, .is-one #s9-load, .is-one #s9-keyspad, .is-one #s9-out, .is-one #s9-choke, .is-one #s9-knob-half, .is-one #one-merge,
+.is-one [id^="ctl-padsrc-"]:not(#ctl-padsrc-title) { display: none !important; }
+#one-merge { border-color: var(--accent); color: var(--accent); }
+.one-group { display: flex; align-items: center; justify-content: center; border-bottom: 1px solid #39414B; color: var(--ink-2); font: 700 .4375rem var(--font-ui); letter-spacing: .12em; pointer-events: none; }
+.edit-keys .s9-knob:not(#s9-knob-drive):not(#s9-knob-output) .apc-ctl-label { color: var(--accent); }
+.is-one.wave-tall #one-key { visibility: hidden; pointer-events: none; }
 .s9-knob.is-learning .apc-ctl-label { color: var(--accent-2); }
 #s9-title { justify-content: flex-start; align-items: center; font-size: .4375rem; font-weight: 700; }
 #s9-status { justify-content: flex-start; align-items: center; font-size: .4375rem; }

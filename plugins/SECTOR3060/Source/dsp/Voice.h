@@ -152,6 +152,20 @@ struct VoiceTrigger
     int   strip = -1;
     float dropSemis = 0.0f;
     float dropMs = 20.0f;
+
+    /* One sound per pad: what the S-9 adds to a pad. The defaults leave the voice
+       exactly as it was. `output` -1 = the main output, past the bus. */
+    bool  one = false;             // the pad's level, pan and filter act while it plays
+    int   side = -1;               // a stereo sound plays as two voices: 0 left, 1 right
+    int   keyNote = -1;            // a key of the KEYS instrument, not a pad
+    int   loopStart = -1, loopEnd = -1, loopType = 0;   // frames; 0 forward, 1 alternate, 2 until release, 3 for dwellMs
+    int   dwellMs = 0;
+    float cutoffHz = 20000.0f, reso = 0.0f, velCut = 0.0f, velLevel = 1.0f;
+    float trimDb = 0.0f;           // the S-9 DAC's output level
+    int   readMode = -1;           // the S-9 DAC's: 0 hold, 1 linear, 2 cubic; -1 = the engine's own
+    float dacCutoffHz = 0.0f;      // its output filter, 0 = open
+    float tune = 0.0f;             // where the pad's TUNE stood
+    float modStart = 0.0f;         // MOD: START, 0..1 of the sample
 };
 
 class Voice
@@ -164,6 +178,11 @@ public:
     int   age = 0;
     int   output = 0;
     int   strip = -1;        // ANVIL strip, -1 = straight to the output
+    int   keyNote = -1;      // >= 0: a key of the KEYS instrument
+    float tuneSeen = 0.0f;
+    // MOD (audio thread, set by the processor)
+    double modElapsed = 0.0, modLfoPhase = 0.0;
+    float  modHeld = 0.0f, modRandom = 0.0f;
 
     void trigger (const VoiceTrigger& t, double sampleRate)
     {
@@ -175,7 +194,16 @@ public:
         stage = Stage::Attack;
         env = 0.0f;
         velocity = juce::jlimit (0.0f, 1.0f, t.velocity);
-        output = juce::jlimit (0, kNumAuxOuts, t.output);
+        output = juce::jlimit (-1, kNumAuxOuts, t.output);
+        keyNote = t.keyNote;
+        tuneSeen = t.tune;
+        fadingOut = false;
+        modElapsed = modLfoPhase = 0.0;
+        modHeld = modRandom = 0.0f;
+        modRatio = 1.0;
+        one = t.one;
+        side = t.side;
+        readMode = t.readMode;
         lpOn = t.filterHz > 0.0f;
         lpState1 = lpState2 = 0.0f;
         if (lpOn)
@@ -203,7 +231,9 @@ public:
 
         gain = std::pow (10.0f, juce::jlimit (-30.0f, 12.0f, t.gainDb) / 20.0f);
 
-        const float velGain = std::pow (velocity, 1.0f + 3.0f * juce::jlimit (0.0f, 1.0f, t.velocityCurve));
+        float velGain = std::pow (velocity, 1.0f + 3.0f * juce::jlimit (0.0f, 1.0f, t.velocityCurve));
+        if (t.velLevel < 1.0f)
+            velGain = 1.0f - juce::jlimit (0.0f, 1.0f, t.velLevel) * (1.0f - velGain);
         const float ang = (juce::jlimit (-1.0f, 1.0f, t.pan) + 1.0f) * 0.25f * juce::MathConstants<float>::pi;
         panL = std::cos (ang) * gain * velGain;
         panR = std::sin (ang) * gain * velGain;
@@ -272,9 +302,12 @@ public:
 
             startIndex = s;
             endIndex = e;
+            setLoop (t);
 
-            const double startPos = reverse ? (double) e : (double) s;
-            clock.reset (startPos, sample->data()[s]);
+            double startPos = reverse ? (double) e : (double) s;
+            if (t.modStart > 0.0f)
+                startPos += (reverse ? -1.0 : 1.0) * juce::jlimit (0.0f, 1.0f, t.modStart) * (double) juce::jmax (0, e - s - 2);
+            clock.reset (startPos, sample->data (side)[s]);
             clock.step = 1.0;
             clockReady = true;
             sourceRate = sample->sourceRate > 0.0 ? sample->sourceRate : sampleRate;
@@ -282,6 +315,8 @@ public:
             granular = warpActive || std::abs (stretch - 1.0f) > 0.002f;
             granularT = 0.0;
             grainOutputLength = 1.0;
+            if (granular && t.modStart > 0.0f)
+                pendingGranularFraction = juce::jlimit (0.0f, 0.99f, t.modStart);
         }
         else
         {
@@ -289,6 +324,17 @@ public:
             clockReady = false;
             granular = false;
             grainOutputLength = 1.0;
+            looping = false;
+        }
+
+        // The pad's tone: level, pan and filter that follow their knobs while it plays.
+        svf1 = svf2 = 0.0f;
+        dacZ[0] = dacZ[1] = dacZ[2] = dacZ[3] = 0.0;
+        svfOn = dacOn = false;
+        if (one)
+        {
+            setDacFilter (t.dacCutoffHz, sr);
+            setTone (t.gainDb, t.pan, t.trimDb, t.cutoffHz, t.reso, t.velCut, 0.0f, 0.0f, 0.0f, sr);
         }
 
         formant.reset();
@@ -330,6 +376,72 @@ public:
 
     bool followsLive() const noexcept { return followLive; }
 
+    /* One sound per pad: level (dB), pan, S-9 output (dB) and the pad's filter as they stand
+       now, with what MOD adds (dB, pan, octaves). Any number of times while the pad plays. */
+    void setTone (float levelDb, float panTo, float trimDb, float cutoffHz, float reso, float velCut,
+                  float modDb, float modPan, float modOctaves, float sr) noexcept
+    {
+        if (! one)
+            return;
+
+        const float level = levelDb <= -47.95f ? 0.0f : std::pow (10.0f, juce::jlimit (-90.0f, 36.0f, levelDb + trimDb + modDb) / 20.0f);
+        const float at = juce::jlimit (-1.0f, 1.0f, panTo + modPan);
+
+        if (side < 0)
+        {
+            const float ang = (at + 1.0f) * 0.25f * juce::MathConstants<float>::pi;
+            stripL = std::cos (ang) * level;
+            stripR = std::sin (ang) * level;
+        }
+        else                                    // stereo: a balance, as loud in the middle as a mono pad
+        {
+            constexpr float centre = 0.70710678f;
+            stripL = side == 0 ? centre * level * juce::jmin (1.0f, 1.0f - at) : 0.0f;
+            stripR = side == 1 ? centre * level * juce::jmin (1.0f, 1.0f + at) : 0.0f;
+        }
+        panL = stripL * hitGain;
+        panR = stripR * hitGain;
+
+        // 12 dB/oct resonant low-pass. A soft hit can close it by up to 4 octaves.
+        const double hz = juce::jlimit (20.0, 20000.0, (double) cutoffHz
+                              * std::exp2 ((double) velCut * ((double) velocity - 1.0) * 4.0 + (double) modOctaves));
+        if (hz < 19900.0 || reso > 0.0f || svfOn)      // once on it stays on: no jump
+        {
+            svfOn = true;
+            const double g = std::tan (juce::MathConstants<double>::pi * juce::jmin (hz, 0.45 * (double) sr) / (double) sr);
+            const double k = 1.0 / (0.7071 * std::pow (14.0, (double) reso));
+            svfA1 = (float) (1.0 / (1.0 + g * (g + k)));
+            svfA2 = (float) g * svfA1;
+            svfA3 = (float) g * svfA2;
+        }
+    }
+
+    void setModPitch (double semis) noexcept
+    {
+        const double r = semis == 0.0 ? 1.0 : std::exp2 (semis / 12.0);
+        if (r == modRatio)
+            return;
+        modRatio = r;
+        clock.step = clockStep * (double) dropPitch * modRatio;
+    }
+
+    /* The pad's own tuning, moved while it plays. */
+    void movePadTuning (float semis) noexcept { padTuning += semis; }
+    float playedVelocity() const noexcept { return velocity; }
+    const SampleData* playing() const noexcept { return active ? sample : nullptr; }
+    int  sideOf() const noexcept { return side; }
+    bool isLooping() const noexcept { return active && looping; }
+
+    /* The same sound through a changed DAC or drive: goes on where it is. False if it cannot. */
+    bool swapSample (const SampleData* next) noexcept
+    {
+        if (next == nullptr || sample == nullptr || next->original() != sample->original() || next->numSamples() != sample->numSamples()
+            || next->sourceRate != sample->sourceRate || next->hasSides() != sample->hasSides())
+            return false;
+        sample = next;
+        return true;
+    }
+
     void kill (bool fast = false)
     {
         if (! active)
@@ -344,9 +456,12 @@ public:
         else
         {
             stage = Stage::Release;
+            fadingOut = true;
             releaseCoef = std::exp (-6.907755f / (0.005f * juce::jmax (8000.0f, hostRate)));
         }
     }
+
+    bool isFading() const noexcept { return fadingOut; }
 
     /* MIDI note-off: hold pads release; pad clicks never call this, so a short
        mouse click still plays a long sample to its trim end. */
@@ -355,6 +470,8 @@ public:
         if (! active || stage == Stage::Off || stage == Stage::Release)
             return;
 
+        if (loopType == 2)
+            stopLoop();                 // plays on to the end while it fades
         stage = Stage::Release;
         releaseCoef = std::exp (-6.907755f
                                 / (juce::jmax (1.0f, releaseMs) * 0.001f
@@ -392,9 +509,13 @@ public:
             const double rate = (sourceRate / ctx.sampleRate) * (double) basePitchRatio * clockRatio;
             clock.step = reverse ? -rate : rate;
             clockStep = clock.step;
+            if (modRatio != 1.0)
+                clock.step = clockStep * (double) dropPitch * modRatio;
             clock.prepare (ctx.sampleRate, ctx.clockHz, ctx.jitterFactor);
             clock.interpolate = interpolateHold;
             useZoh = ctx.zohRead && std::abs (rate) <= 1.0;
+            if (readMode >= 0)
+                useZoh = readMode == 0;
 
             granularInc = std::abs (rate);
             hop = juce::jlimit (64, 8192, (int) std::lround (0.012 * ctx.sampleRate));
@@ -418,6 +539,8 @@ public:
                 // Live pitch / stretch change: keep the progress through the slice.
                 granularT *= grainOutputLength / previousLength;
             }
+            if (looping && granular)
+                placeGrainLoop();
         }
 
         synthFreqScale = basePitchRatio * (float) clockRatio;
@@ -516,6 +639,21 @@ private:
             mono = lpState2;
         }
 
+        if (dacOn)
+        {
+            const double y = dacB0 * mono + dacB1 * dacZ[0] + dacB0 * dacZ[1] - dacA1 * dacZ[2] - dacA2 * dacZ[3];
+            dacZ[1] = dacZ[0]; dacZ[0] = mono; dacZ[3] = dacZ[2]; dacZ[2] = y;
+            mono = (float) y;
+        }
+
+        if (svfOn)
+        {
+            const float v3 = mono - svf2, v1 = svfA1 * svf1 + svfA2 * v3, v2 = svf2 + svfA2 * svf1 + svfA3 * v3;
+            svf1 = 2.0f * v1 - svf1;
+            svf2 = 2.0f * v2 - svf2;
+            mono = v2;
+        }
+
         // Transient shaper: boost the leading edge of the hit. A steady tone
         // has fast == slow and stays untouched; a drum attack is lifted.
         const float level = std::abs (mono);
@@ -537,6 +675,8 @@ private:
 
         if (dropOn)
             advanceDrop();
+        if (modRatio != 1.0)
+            grainDrift += granularInc * (double) dropPitch * (modRatio - 1.0);
 
         if (sample != nullptr && clockReady && granular)
         {
@@ -544,10 +684,12 @@ private:
 
             const float fadeIn = juce::jmin (1.0f, (float) sampleAge / (float) fadeSamples);
             const float remaining = (float) (grainOutputLength - granularT);
-            const float fadeOut = juce::jlimit (0.0f, 1.0f, remaining / (float) fadeSamples);
+            const float fadeOut = looping ? 1.0f : juce::jlimit (0.0f, 1.0f, remaining / (float) fadeSamples);
             mono *= fadeIn * fadeOut;
 
-            const bool finished = granularT >= grainOutputLength - 1.0;
+            const bool finished = ! looping && granularT >= grainOutputLength - 1.0;
+            if (looping && loopType == 3 && granularT > grainLoopFrom && (dwellLeft -= 1.0) <= 0.0)
+                stopLoop();
             granularT += 1.0;
 
             if (finished)
@@ -562,15 +704,19 @@ private:
 
             auto reader = [this, useZohRead] (double pos) noexcept -> float
             {
+                if (looping)
+                    pos = inLoop (pos);
                 return store (useZohRead ? readZoh (pos) : readHermite (pos));
             };
 
             const double before = clock.pos;
             mono = clock.tick (reader);
+            if (looping)
+                keepInLoop();
             const double after = clock.pos;
 
-            const bool finished = reverse ? (after <= (double) startIndex)
-                                          : (after >= (double) endIndex);
+            const bool finished = looping ? false : reverse ? (after <= (double) startIndex)
+                                                            : (after >= (double) endIndex);
             if (finished)
             {
                 stage = Stage::Off;
@@ -581,7 +727,7 @@ private:
             const float fadeIn = juce::jmin (1.0f, (float) sampleAge / (float) fadeSamples);
             const int remaining = reverse ? (int) (before - (double) startIndex)
                                           : (int) ((double) endIndex - before);
-            const float fadeOut = juce::jlimit (0.0f, 1.0f, (float) remaining / (float) fadeSamples);
+            const float fadeOut = looping ? 1.0f : juce::jlimit (0.0f, 1.0f, (float) remaining / (float) fadeSamples);
             mono *= fadeIn * fadeOut;
         }
         else
@@ -634,7 +780,7 @@ private:
             dropPitch = 1.0f;
         }
 
-        clock.step = clockStep * (double) dropPitch;
+        clock.step = clockStep * (double) dropPitch * modRatio;
         // The grain reader is placed by output time: it keeps the way gained here.
         grainDrift += granularInc * ((double) dropPitch - 1.0);
     }
@@ -752,11 +898,30 @@ private:
         const double dir = reverse ? -1.0 : 1.0;
         const double base = reverse ? (double) endIndex : (double) startIndex;
         const double trimLength = (double) juce::jmax (1, endIndex - startIndex);
-        const double grainOutput = (double) (grainIndex - 1) * (double) hop;
+        double grainOutput = (double) (grainIndex - 1) * (double) hop;
+        if (looping && grainOutput > grainLoopFrom)
+        {
+            if (loopEnd - loopStart < kShortLoop)
+            {
+                // A single cycle or a short loop: read straight on, or the grains would beat against it.
+                const double p = (grainOutput - grainLoopFrom + a) * granularInc + drift;
+                return reverse ? inLoop ((double) loopEnd - p) : inLoop ((double) loopStart + p);
+            }
+            const double span = juce::jmax (1.0, grainLoopTo - grainLoopFrom);
+            if (loopType == 1)
+            {
+                const double w = std::fmod (grainOutput - grainLoopFrom, 2.0 * span);
+                grainOutput = grainLoopFrom + (w <= span ? w : 2.0 * span - w);
+            }
+            else
+                grainOutput = grainLoopFrom + std::fmod (grainOutput - grainLoopFrom, span);
+        }
         const double outputFraction = grainOutputLength > 0.0
                                     ? grainOutput / grainOutputLength : 0.0;
         const double sourceOffset = (double) warpSourceFraction (outputFraction) * trimLength;
         const double pos = base + dir * (sourceOffset + a * granularInc + drift);
+        if (looping)
+            return inLoop (juce::jlimit ((double) startIndex - (double) (loopEnd - loopStart), (double) endIndex + (double) (loopEnd - loopStart), pos));
         return juce::jlimit ((double) startIndex, (double) endIndex, pos);
     }
 
@@ -789,6 +954,128 @@ private:
 
     enum class Stage { Off, Attack, Decay, Sustain, Release };
 
+    // ---- loop (one sound per pad) ---------------------------------------------
+    static constexpr int kShortLoop = 4096;
+
+    void setLoop (const VoiceTrigger& t) noexcept
+    {
+        looping = turned = false;
+        loopType = t.loopType;
+        if (t.loopStart < 0 || t.loopEnd <= t.loopStart)
+            return;
+        // A trim that cuts into the loop shortens it; one that cuts it off plays once.
+        loopStart = juce::jmax (startIndex, t.loopStart);
+        loopEnd = juce::jmin (endIndex, t.loopEnd);
+        if (loopEnd - loopStart < 2)
+            return;
+        looping = true;
+        if (reverse && loopType == 1)
+            loopType = 0;
+        dwellLeft = juce::jmax (0, t.dwellMs) * 0.001 * juce::jmax (8000.0, (double) hostRate);
+    }
+
+    void stopLoop() noexcept
+    {
+        if (! looping)
+            return;
+        clock.pos = inLoop (clock.pos);
+        if (granular)
+        {
+            // The place in the loop, as a time before the loop's end.
+            const double span = juce::jmax (1.0, grainLoopTo - grainLoopFrom);
+            if (granularT > grainLoopFrom)
+                granularT = grainLoopFrom + std::fmod (granularT - grainLoopFrom, span);
+        }
+        looping = false;
+    }
+
+    /* Where the reader really is: past the loop's end it goes round. */
+    double inLoop (double pos) const noexcept
+    {
+        const double len = (double) (loopEnd + 1 - loopStart);
+        if (reverse)
+            return pos < (double) loopStart ? (double) (loopEnd + 1) - std::fmod ((double) loopStart - pos, len) - 1.0e-6 : pos;
+        if (loopType == 1)
+        {
+            if (pos <= (double) loopEnd)
+                return pos;
+            const double span = (double) (loopEnd - loopStart), w = std::fmod (pos - (double) loopEnd, 2.0 * span);
+            return w <= span ? (double) loopEnd - w : (double) loopStart + (w - span);
+        }
+        return pos >= (double) (loopEnd + 1) ? (double) loopStart + std::fmod (pos - (double) loopStart, len) : pos;
+    }
+
+    void keepInLoop() noexcept
+    {
+        if (loopType == 1)
+        {
+            const double period = 2.0 * (double) (loopEnd - loopStart);
+            if (clock.pos > (double) loopEnd) turned = true;
+            while (clock.pos > (double) loopEnd + period) clock.pos -= period;
+        }
+        else
+        {
+            const double p = inLoop (clock.pos);
+            if (p != clock.pos) { clock.pos = p; turned = true; }
+        }
+        if (loopType == 3 && turned && (dwellLeft -= 1.0) <= 0.0)
+            stopLoop();
+    }
+
+    /* A sample the interpolator needs near the loop's seam. */
+    int seamIndex (int i) const noexcept
+    {
+        if (! looping)
+            return i;
+        if (loopType == 1)
+        {
+            if (i > loopEnd) i = 2 * loopEnd - i;
+            if (turned && i < loopStart) i = 2 * loopStart - i;
+            return i;
+        }
+        const int len = loopEnd - loopStart + 1;
+        if (i > loopEnd && ! reverse) return loopStart + (i - loopEnd - 1) % len;
+        if (turned && i < loopStart)  return loopEnd - (loopStart - i - 1) % len;
+        if (turned && i > loopEnd)    return loopStart + (i - loopEnd - 1) % len;
+        return i;
+    }
+
+    /* The loop in output time, for the stretched reader. */
+    void placeGrainLoop() noexcept
+    {
+        const double n = (double) juce::jmax (1, endIndex - startIndex);
+        const double a = reverse ? ((double) endIndex - loopEnd) / n : ((double) loopStart - startIndex) / n;
+        const double b = reverse ? ((double) endIndex - loopStart) / n : ((double) loopEnd - startIndex) / n;
+        grainLoopFrom = warpOutputFraction (a) * grainOutputLength;
+        grainLoopTo = juce::jmax (grainLoopFrom + 1.0, warpOutputFraction (b) * grainOutputLength);
+    }
+
+    /* The warp map the other way: when a place in the sample is played. */
+    double warpOutputFraction (double sourceFraction) const noexcept
+    {
+        const float x = (float) juce::jlimit (0.0, 1.0, sourceFraction);
+        if (! warpActive)
+            return x;
+        float u0 = 0.0f, x0 = 0.0f;
+        for (int i = 0; i <= warpCount; ++i)
+        {
+            const float u1 = i < warpCount ? warpTarget[i] : 1.0f, x1 = i < warpCount ? warpSource[i] : 1.0f;
+            if (x <= x1)
+                return x1 - x0 <= 1.0e-6f ? u1 : u0 + (x - x0) / (x1 - x0) * (u1 - u0);
+            u0 = u1; x0 = x1;
+        }
+        return 1.0;
+    }
+
+    void setDacFilter (float hz, float sr) noexcept
+    {
+        dacOn = hz > 0.0f && hz < sr * 0.49f;
+        if (! dacOn)
+            return;
+        const double w = juce::MathConstants<double>::twoPi * (double) hz / (double) sr, c = std::cos (w), al = std::sin (w) / (2.0 * 0.707), a0 = 1.0 + al;
+        dacB0 = (1.0 - c) / 2.0 / a0; dacB1 = (1.0 - c) / a0; dacA1 = -2.0 * c / a0; dacA2 = (1.0 - al) / a0;
+    }
+
     float readZoh (double pos) const noexcept
     {
         if (sample == nullptr)
@@ -796,7 +1083,7 @@ private:
 
         int i = (int) std::floor (pos);
         i = juce::jlimit (0, sample->numSamples() - 1, i);
-        return sample->data()[i];
+        return sample->data (side)[i];
     }
 
     float readHermite (double pos) const noexcept
@@ -808,12 +1095,15 @@ private:
         const int i = (int) std::floor (pos);
         const float f = (float) (pos - (double) i);
 
-        const int i0 = juce::jlimit (0, n - 1, i - 1);
-        const int i1 = juce::jlimit (0, n - 1, i);
-        const int i2 = juce::jlimit (0, n - 1, i + 1);
-        const int i3 = juce::jlimit (0, n - 1, i + 2);
+        const int i0 = juce::jlimit (0, n - 1, seamIndex (i - 1));
+        const int i1 = juce::jlimit (0, n - 1, seamIndex (i));
+        const int i2 = juce::jlimit (0, n - 1, seamIndex (i + 1));
+        const int i3 = juce::jlimit (0, n - 1, seamIndex (i + 2));
 
-        const float* d = sample->data();
+        const float* d = sample->data (side);
+        if (readMode == 1)
+            return d[i1] + (d[i2] - d[i1]) * f;
+
         const float y0 = d[i0], y1 = d[i1], y2 = d[i2], y3 = d[i3];
         const float a = -0.5f * y0 + 1.5f * y1 - 1.5f * y2 + 0.5f * y3;
         const float b = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3;
@@ -837,7 +1127,7 @@ private:
     {
         const float sr = juce::jmax (8000.0f, hostRate);
         const float t = synthSourceTime();
-        const float fScale = synthFreqScale * dropPitch;
+        const float fScale = synthFreqScale * dropPitch * (float) modRatio;
 
         float body = 0.0f;
 
@@ -944,6 +1234,19 @@ private:
     double grainDriftYoung = 0.0;
     double grainDriftOld = 0.0;
     int   driftGrain = 0;
+
+    // one sound per pad: loop, tone, MOD pitch
+    bool   one = false, fadingOut = false;
+    int    side = -1;
+    int    readMode = -1;
+    bool   looping = false, turned = false;
+    int    loopStart = 0, loopEnd = 0, loopType = 0;
+    double dwellLeft = 0.0;
+    double grainLoopFrom = 0.0, grainLoopTo = 1.0;
+    double modRatio = 1.0;
+    bool   svfOn = false, dacOn = false;
+    float  svfA1 = 0.0f, svfA2 = 0.0f, svfA3 = 0.0f, svf1 = 0.0f, svf2 = 0.0f;
+    double dacB0 = 1.0, dacB1 = 0.0, dacA1 = 0.0, dacA2 = 0.0, dacZ[4] {};
 
     const SampleData* sample = nullptr;
     bool  clockReady = false;
