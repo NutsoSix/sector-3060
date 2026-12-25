@@ -1,6 +1,6 @@
 # SECTOR 3060 — User Manual
 
-Version 1.12.0 (MPC 3060 1.6.0 + SECTOR-9 0.3.1) · Windows VST3 + Standalone · Built with Audio Plugin
+Version 1.12.1 (MPC 3060 1.6.0 + SECTOR-9 0.3.1) · Windows VST3 + Standalone · Built with Audio Plugin
 Coder (APC)
 
 SECTOR 3060 is a vintage-style drum sampler: 16 pads × 4 banks, a switchable

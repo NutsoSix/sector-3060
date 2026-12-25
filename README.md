@@ -15,13 +15,18 @@ program under a drum kit, from the same pads, sequencer and bus.
 
 ## Download
 
-Get **SECTOR3060-1.12.0-Windows-Setup.exe** from the
+Get **SECTOR3060-1.12.1-Windows-Setup.exe** from the
 [latest release](https://github.com/NutsoSix/sector-3060/releases/latest).
 It installs the VST3 instrument, the standalone app and the manuals. The full
 source is on the same page.
 
 Requirements: Windows 10/11 x64 and the Microsoft Edge WebView2 Runtime, which
 comes with current Windows.
+
+## New in 1.12.1: sounds load on the pad you clicked
+
+- **Fixed: a sound loaded right after clicking a pad could land on the pad selected before it.**
+  This happened when the computer was busy. The bank buttons had the same problem.
 
 ## New in 1.12.0: MPC and S-9 on one page
 

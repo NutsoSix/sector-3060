@@ -107,6 +107,18 @@ check(await js(`document.querySelectorAll('.s9-row.is-sample').length > 1`), '  
 await click('#ctl-pad-01'); check((await text('ctl-lcd-pad')).slice(0, 6) === lcd.slice(0, 6), 'back on pad 1');
 check(JSON.stringify(await engine('program', {})) === mpcBefore, '  no MPC pad was touched');
 await shot('face-back');
+// Slow replies: snapshots arrive 120 ms late, as in a busy DAW.
+await js(`document.querySelector('.s9-row.is-sample').click()`);
+await js(`(() => { const b = window.__JUCE__.backend, snaps = new Set(), emit = b.emitEvent.bind(b), back = b.emitByBackend.bind(b); window.lateN = 0; window.loads = [];
+  b.emitEvent = (e, o) => { if (e === '__juce__invoke' && o.name === 'getSnapshot') snaps.add(o.resultId); if (e === '__juce__invoke' && o.name === 'seq' && o.params[0] === 's9Load') window.loads.push(o.params[1].pad); return emit(e, o); };
+  b.emitByBackend = (e, s) => { let o = s; try { o = typeof s === 'string' ? JSON.parse(s) : s; } catch {} if (e === '__juce__complete' && o && snaps.delete(o.promiseId)) { window.lateN++; setTimeout(() => back(e, s), 120); } else back(e, s); }; })()`); await sleep(600);
+const slow = await js(`(async () => { const sl = ms => new Promise(r => setTimeout(r, ms)), wrong = []; let n = 0;
+  for (let k = 0; k < 48; k++) { const p = k % 2 ? 1 : 3, pad = document.getElementById('ctl-pad-0' + p), b = pad.getBoundingClientRect();
+    const o = { bubbles: true, cancelable: true, button: 0, buttons: 1, clientX: b.x + 20, clientY: b.y + 50, pointerId: 1 };
+    pad.dispatchEvent(new PointerEvent('pointerdown', o)); pad.dispatchEvent(new MouseEvent('mousedown', o)); window.dispatchEvent(new PointerEvent('pointerup', o)); window.dispatchEvent(new MouseEvent('mouseup', o)); pad.dispatchEvent(new MouseEvent('click', o));
+    await sl(k * 7 % 90); window.loads.length = 0; document.getElementById('s9-topad').click();
+    n++; if (window.loads.length !== 1 || window.loads[0] !== p - 1) wrong.push([p, window.loads.map(x => x + 1), k * 7 % 90]); await sl(60); } return JSON.stringify([n, wrong]); })()`);
+check(JSON.parse(slow)[0] === 48 && JSON.parse(slow)[1].length === 0 && await js('window.lateN') > 10, 'busy computer: pad, then → PAD, always the pad just clicked', slow);
 check(errors.length === 0, 'no script errors', errors);
 say('quit'); await Promise.race([exited, sleep(9000)]);
 check(out.at(-1) === 'closed cleanly', 'closes cleanly', out.at(-1));

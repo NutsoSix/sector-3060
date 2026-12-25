@@ -3,6 +3,11 @@
 SECTOR 3060 is MPC 3060 (v1.6.0) and SECTOR-9 (v0.3.1, commit 81f2776) in one
 plugin. The MPC 3060 history below is kept as it was.
 
+## 1.12.1 - 2026-12-24: sounds load on the pad you clicked
+
+- **Fixed: a sound loaded right after clicking a pad could land on the pad selected before it.**
+  This happened when the computer was busy. The bank buttons had the same problem.
+
 ## 1.12.0 - 2026-12-24: MPC and S-9 on one page
 
 - **The MPC / S-9 switch is gone: everything is on the main page at once.** Both waves, all 22

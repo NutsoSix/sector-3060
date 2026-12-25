@@ -660,6 +660,18 @@
 
   /* ------------------------------------------------------------- snapshots -- */
 
+  /* Messages keep their order, so a snapshot asked for after a click knows about it.
+     One asked for before the click still has the old pad and bank: keep ours. */
+  function pollSnapshot(then) {
+    var picks = state.picks || 0;
+    invoke("getSnapshot").then(function (snap) {
+      if (!snap) return;
+      if (picks !== (state.picks || 0)) { snap.bank = state.bank; snap.selectedPad = state.selectedPad; }
+      applySnapshot(snap);
+      if (then) then();
+    });
+  }
+
   function applySnapshot(snap) {
     state.snapshot = snap;
     if (typeof snap.padSource === "number") snap.padSource = heldOr("padSource", snap.padSource);
@@ -2530,6 +2542,7 @@
 
     if (state.snapshot) updateLcdPad(state.snapshot);
 
+    state.picks = (state.picks || 0) + 1;
     invoke("setSelectedPad", index);
 
     if (trigger) {
@@ -2786,6 +2799,7 @@
     ["a", "b", "c", "d"].forEach(function (letter, index) {
       on("ctl-bank-" + letter, function () {
         state.bank = index;
+        state.picks = (state.picks || 0) + 1;
         invoke("setBank", index);
         updateBankChips();
         loadPadDetail();
@@ -3475,20 +3489,13 @@
     drawMeter({});
     drawWave();
 
-    invoke("getSnapshot").then(function (snap) {
-      if (snap) {
-        applySnapshot(snap);
-        loadPadDetail();
-      }
-    });
+    pollSnapshot(loadPadDetail);
 
     refreshMatrix();
 
     function poll() {
       if (document.hidden) return;           // another page is up: nothing to draw
-      invoke("getSnapshot").then(function (snap) {
-        if (snap) applySnapshot(snap);
-      });
+      pollSnapshot();
     }
     window.setInterval(poll, 180);
     document.addEventListener("visibilitychange", function () {
